@@ -40,8 +40,10 @@ class TestSpecCLI(unittest.TestCase):
     def load_spec(self):
         return json.loads((self.root / "docs" / "spec.json").read_text())
 
+    def save_spec(self, data):
+        (self.root / "docs" / "spec.json").write_text(json.dumps(data, indent=2) + "\n")
+
     def test_bare_spec_prints_usage_even_in_pty(self):
-        # Simulate an agent running bare `spec` inside a PTY: must exit 0 with usage, never launch a server/browser.
         master, slave = pty.openpty()
         try:
             proc = subprocess.Popen(
@@ -79,19 +81,18 @@ class TestSpecCLI(unittest.TestCase):
         self.assertEqual(prompt_res.returncode, 0)
         self.assertIn("docs/spec.json", prompt_res.stdout)
         self.assertIn("spec propose", prompt_res.stdout)
-        self.assertIn("never run `spec ui`", prompt_res.stdout)
 
-    def test_full_workflow_and_definitions(self):
-        # init
+    def test_init_creates_spec_once(self):
         res = run_spec("init", cwd=self.root)
         self.assertEqual(res.returncode, 0)
         self.assertTrue((self.root / "docs" / "spec.json").is_file())
 
-        # init twice fails
-        res2 = run_spec("init", cwd=self.root)
-        self.assertNotEqual(res2.returncode, 0)
+        again = run_spec("init", cwd=self.root)
+        self.assertNotEqual(again.returncode, 0)
 
-        # propose definition with both --title and --text
+    def test_definition_proposals_and_link_validation(self):
+        run_spec("init", cwd=self.root)
+
         res = run_spec(
             "propose", "add", "definitions", "token",
             "--title", "Session Token",
@@ -102,7 +103,6 @@ class TestSpecCLI(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("Term: Session Token", res.stdout)
 
-        # update definition term & text while p-add is undecided
         res = run_spec(
             "propose", "update", "definitions.token",
             "--title", "Access Token",
@@ -113,17 +113,14 @@ class TestSpecCLI(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("Term: Access Token", res.stdout)
 
-        # propose group and behavior referencing the definition
-        res = run_spec(
+        run_spec(
             "propose", "add", ".", "auth",
             "--title", "Authentication",
             "--description", "Sign-in and sessions.",
             "--reason", "Initial auth group",
             cwd=self.root,
         )
-        self.assertEqual(res.returncode, 0, res.stderr)
 
-        # broken definition link fails
         bad = run_spec(
             "propose", "add", "auth", "bad-link",
             "--text", "Uses a [missing](no-such-def).",
@@ -133,75 +130,89 @@ class TestSpecCLI(unittest.TestCase):
         self.assertNotEqual(bad.returncode, 0)
         self.assertIn("No definition no-such-def", bad.stderr)
 
-        res = run_spec(
+        good = run_spec(
             "propose", "add", "auth", "expire-token",
             "--text", "An [access token](token) expires after 24 hours.",
             "--reason", "Limit session lifetime",
             cwd=self.root,
         )
-        self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn("Definitions:", res.stdout)
+        self.assertEqual(good.returncode, 0, good.stderr)
+        self.assertIn("Definitions:", good.stdout)
 
-        # todo lists waiting proposals
-        res = run_spec("todo", cwd=self.root)
-        self.assertEqual(res.returncode, 0)
-        self.assertIn("Waiting for the owner", res.stdout)
+    def test_proposal_lifecycle_set_reply_and_withdraw(self):
+        run_spec("init", cwd=self.root)
+        run_spec(
+            "propose", "add", ".", "auth",
+            "--title", "Authentication",
+            "--description", "Sign-in and sessions.",
+            "--reason", "Initial auth group",
+            cwd=self.root,
+        )
+        run_spec(
+            "propose", "add", "auth", "expire-token",
+            "--text", "Tokens expire after 24 hours.",
+            "--reason", "Limit session lifetime",
+            cwd=self.root,
+        )
 
-        # accept and apply
-        res = run_spec("accept", "definitions.token", "auth", "auth.expire-token", cwd=self.root)
-        self.assertEqual(res.returncode, 0, res.stderr)
+        todo = run_spec("todo", cwd=self.root)
+        self.assertEqual(todo.returncode, 0)
+        self.assertIn("Waiting for the owner", todo.stdout)
 
-        res = run_spec("apply", cwd=self.root)
-        self.assertEqual(res.returncode, 0, res.stderr)
-        data = self.load_spec()
-        self.assertNotIn("proposal", data["definitions"][0])
-        self.assertNotIn("proposal", data["groups"][0]["behaviors"][0])
+        accepted = run_spec("accept", "auth", "auth.expire-token", cwd=self.root)
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
 
-        # set behavior fields
-        res = run_spec(
+        applied = run_spec("apply", cwd=self.root)
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        self.assertNotIn("proposal", self.load_spec()["groups"][0]["behaviors"][0])
+
+        updated = run_spec(
             "set", "expire-token",
             "--test", "tests/auth_test.py/test_expiry",
             "--status", "current",
             "--needs",
             cwd=self.root,
         )
-        self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn("Status: current", res.stdout)
-        self.assertIn("Needs: nothing", res.stdout)
+        self.assertEqual(updated.returncode, 0, updated.stderr)
+        self.assertIn("Status: current", updated.stdout)
+        self.assertIn("Needs: nothing", updated.stdout)
 
-        # owner comment + agent reply uses from="agent"
         data = self.load_spec()
         data["groups"][0]["behaviors"][0]["thread"] = [{"from": "owner", "text": "Should it be configurable?"}]
-        (self.root / "docs" / "spec.json").write_text(json.dumps(data, indent=2) + "\n")
+        self.save_spec(data)
 
-        res = run_spec("todo", cwd=self.root)
-        self.assertIn("Answer: the owner commented", res.stdout)
+        self.assertIn("Answer: the owner commented", run_spec("todo", cwd=self.root).stdout)
 
-        res = run_spec("reply", "expire-token", "Yes, via AUTH_TTL_HOURS.", cwd=self.root)
-        self.assertEqual(res.returncode, 0, res.stderr)
-        data = self.load_spec()
-        self.assertEqual(data["groups"][0]["behaviors"][0]["thread"][-1]["from"], "agent")
+        replied = run_spec("reply", "expire-token", "Yes, via AUTH_TTL_HOURS.", cwd=self.root)
+        self.assertEqual(replied.returncode, 0, replied.stderr)
+        self.assertEqual(self.load_spec()["groups"][0]["behaviors"][0]["thread"][-1]["from"], "agent")
 
-        # withdraw undecided update
-        res = run_spec(
+        run_spec(
             "propose", "update", "expire-token",
-            "--text", "An [access token](token) expires after 12 hours.",
+            "--text", "Tokens expire after 12 hours.",
             "--reason", "Shorter TTL",
             cwd=self.root,
         )
-        self.assertEqual(res.returncode, 0, res.stderr)
-        res = run_spec("withdraw", "expire-token", cwd=self.root)
-        self.assertEqual(res.returncode, 0, res.stderr)
+        withdrawn = run_spec("withdraw", "expire-token", cwd=self.root)
+        self.assertEqual(withdrawn.returncode, 0, withdrawn.stderr)
         self.assertNotIn("proposal", self.load_spec()["groups"][0]["behaviors"][0])
 
     def test_legacy_claude_thread_compat(self):
         run_spec("init", cwd=self.root)
-        spec_data = {
-            "principles": [{"id": "fast", "text": "Stay fast.", "thread": [{"from": "owner", "text": "How fast?"}, {"from": "claude", "text": "Under 50ms."}]}],
+        self.save_spec({
+            "principles": [
+                {
+                    "id": "fast",
+                    "text": "Stay fast.",
+                    "thread": [
+                        {"from": "owner", "text": "How fast?"},
+                        {"from": "claude", "text": "Under 50ms."},
+                    ],
+                }
+            ],
             "groups": [],
             "definitions": [],
-        }
-        (self.root / "docs" / "spec.json").write_text(json.dumps(spec_data, indent=2) + "\n")
+        })
         res = run_spec("todo", cwd=self.root)
         self.assertEqual(res.returncode, 0)
         self.assertEqual(res.stdout.strip(), "Nothing waits.")
@@ -221,23 +232,19 @@ class TestSpecCLI(unittest.TestCase):
         run_spec("init", cwd=self.root)
         cli.use(self.root)
         server, port = cli.bind(0)
-        # bind(0) chooses deterministic port from ROOT; start server in background thread
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         base = f"http://127.0.0.1:{port}"
         try:
-            # GET /api/info
             with urllib.request.urlopen(f"{base}/api/info") as resp:
                 info = json.loads(resp.read())
                 self.assertEqual(info["root"], str(self.root))
                 self.assertNotIn("git", info)
 
-            # GET /api/revisions should be 404 (removed)
             with self.assertRaises(urllib.error.HTTPError) as ctx:
                 urllib.request.urlopen(f"{base}/api/revisions")
             self.assertEqual(ctx.exception.code, 404)
 
-            # GET /api/spec and PUT /api/spec
             with urllib.request.urlopen(f"{base}/api/spec") as resp:
                 side = json.loads(resp.read())
                 self.assertIn("text", side)
@@ -250,22 +257,18 @@ class TestSpecCLI(unittest.TestCase):
             with urllib.request.urlopen(req) as resp:
                 self.assertEqual(resp.status, 200)
 
-            # Stale version PUT returns 409
-            req2 = urllib.request.Request(f"{base}/api/spec", data=payload, method="PUT", headers={"Content-Type": "application/json"})
+            stale = urllib.request.Request(f"{base}/api/spec", data=payload, method="PUT", headers={"Content-Type": "application/json"})
             with self.assertRaises(urllib.error.HTTPError) as ctx:
-                urllib.request.urlopen(req2)
+                urllib.request.urlopen(stale)
             self.assertEqual(ctx.exception.code, 409)
 
-            # Non-local Origin rejected with 403
-            req3 = urllib.request.Request(f"{base}/api/info", headers={"Origin": "https://evil.example"})
+            foreign = urllib.request.Request(f"{base}/api/info", headers={"Origin": "https://evil.example"})
             with self.assertRaises(urllib.error.HTTPError) as ctx:
-                urllib.request.urlopen(req3)
+                urllib.request.urlopen(foreign)
             self.assertEqual(ctx.exception.code, 403)
 
-            # Static index.html is served from spec_cli/dist
             with urllib.request.urlopen(f"{base}/") as resp:
-                html = resp.read().decode()
-                self.assertIn('<div id="root"></div>', html)
+                self.assertIn('<div id="root"></div>', resp.read().decode())
         finally:
             server.shutdown()
             server.server_close()

@@ -15,9 +15,8 @@ const STATUS: Record<string, [string, string, string]> = {
   'not checked': ['Unchecked', 'c-unchecked', 'Not checked against the code yet'],
 };
 const MARK = { accepted: [' ✓', 'You accepted this proposal. It waits to be applied.'], rejected: [' ✕', 'You rejected this proposal. It waits to be cleared.'] };
-const DIFF_MARK = { add: '+', remove: '−', update: '~' };
 
-export function Chip({ text, cls, tip }: { text: string; cls: string; tip: string }) {
+function Chip({ text, cls, tip }: { text: string; cls: string; tip: string }) {
   return (
     <Tooltip.Root>
       <Tooltip.Trigger render={<span className={`chip ${cls}`} />}>{text}</Tooltip.Trigger>
@@ -87,15 +86,9 @@ function Why({ n }: { n: SpecNode }) {
   return p && p.reason ? <span className="why"><Rich text={p.reason} /></span> : null;
 }
 
-function Mark({ n }: { n: SpecNode }) {
-  const d = diffOf(n);
-  return d && !d.own ? <span className="d-mark" aria-hidden="true">{DIFF_MARK[d.op]}</span> : null;
-}
-
 function GroupBody({ g }: { g: SpecNode }) {
   return (
     <span className="gmain text">
-      <Mark n={g} />
       {proposalOf(g) && <ProposalChip n={g} />}
       <span className="gtitle"><Changed n={g} field="title" value={g.title} /></span>
       <span className="count" title={`${plural(g.entries.length, 'entry', 'entries')} in this group`}>{g.entries.length}</span>
@@ -108,7 +101,6 @@ function GroupBody({ g }: { g: SpecNode }) {
 function EntryBody({ n }: { n: SpecNode }) {
   return (
     <span className="text">
-      <Mark n={n} />
       {proposalOf(n) && <ProposalChip n={n} />}
       {n.kind === 'definition' && <span className="term">{n.item!.title || n.item!.id}</span>}
       <span className="entry-text"><Changed n={n} field="text" value={n.item!.text || ''} /></span>

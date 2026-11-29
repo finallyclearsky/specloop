@@ -1,10 +1,10 @@
 import type { Fields, Filters, Item, Kind, Model, Proposal, Spec, SpecNode, Tab, Target } from './types';
 
-export const KINDS = ['behavior', 'guideline'] as const;
-export const LISTS: Partial<Record<Kind, 'definitions' | 'principles'>> = { definition: 'definitions', principle: 'principles' };
+const KINDS = ['behavior', 'guideline'] as const;
+const LISTS: Partial<Record<Kind, 'definitions' | 'principles'>> = { definition: 'definitions', principle: 'principles' };
 export const COVERS: Record<string, boolean> = { add: true, remove: true };
 export const OP_VERB = { update: 'change', remove: 'remove', add: 'add' };
-export const STATUS_NAMES = ['open defect', 'not checked'];
+const STATUS_NAMES = ['open defect', 'not checked'];
 
 function eachItem(s: Spec, visit: (item: Item) => void) {
   for (const e of [...(s.principles || []), ...(s.definitions || [])]) visit(e);
@@ -164,7 +164,7 @@ export function matches(n: SpecNode, f: Filters) {
   return true;
 }
 
-export function isUndecided(n: SpecNode, f: Filters) {
+function isUndecided(n: SpecNode, f: Filters) {
   const p = proposalOf(n);
   return !!(p && isWaiting(n) && (!filtering(f) || matches(n, f)));
 }
@@ -182,10 +182,9 @@ export function tally(nodes: SpecNode[], f: Filters) {
 }
 
 export function diffOf(n: SpecNode) {
-  const own = proposalOf(n);
   const covering = coveringGroup(n);
-  const p = own || (covering ? proposalOf(covering) : null);
-  return p ? { op: p.op, rejected: p.decision === 'rejected', own } : null;
+  const p = proposalOf(n) || (covering ? proposalOf(covering) : null);
+  return p ? { op: p.op, rejected: p.decision === 'rejected' } : null;
 }
 
 export function isWaiting(n: SpecNode) {
@@ -197,7 +196,7 @@ export function queueNodes(m: Model, tab: Tab) {
   return [...all.filter(isWaiting), ...all.filter(n => !isWaiting(n))];
 }
 
-export type QueueRow = { n?: SpecNode; context?: boolean; divider?: boolean };
+type QueueRow = { n?: SpecNode; context?: boolean; divider?: boolean };
 
 export function queueRows(m: Model, tab: Tab) {
   const rows: QueueRow[] = [];
@@ -258,7 +257,7 @@ export function proposalsInside(g: Item) {
   return out;
 }
 
-export type AddChoice = { value: string; label: string; kind: Kind };
+type AddChoice = { value: string; label: string; kind: Kind };
 
 export function addChoices(n: SpecNode): AddChoice[] {
   if (n.type === 'entry') return [{ value: n.kind, label: `New ${n.kind}`, kind: n.kind }];

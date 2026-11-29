@@ -78,8 +78,6 @@ main.wrap { flex: 1; padding-bottom: 96px; }
 .search::placeholder { color: var(--faint); }
 .select { font: inherit; font-size: 0.875rem; color: var(--muted); background: none; border: 0; padding: 6px 0; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; min-width: 0; max-width: 100%; transition: color 0.15s; }
 .select:hover, .select[data-popup-open] { color: var(--ink); }
-.select.wide { max-width: 320px; color: var(--ink); }
-.select-label { color: var(--muted); }
 .select-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select-icon { color: var(--faint); font-size: 0.7rem; }
 .select-positioner { z-index: 20; outline: none; }
@@ -89,7 +87,6 @@ main.wrap { flex: 1; padding-bottom: 96px; }
 .select-item[data-highlighted] { background: var(--hover); }
 .select-check { grid-column: 1; font-size: 0.75rem; }
 .select-text { grid-column: 2; overflow-wrap: anywhere; }
-.select-detail { grid-column: 2; font-size: 0.75rem; color: var(--muted); overflow-wrap: anywhere; }
 
 .banner { padding: 12px var(--pad); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 0.875rem; }
 .banner.bad { color: var(--bad); }
@@ -155,7 +152,6 @@ a.def.missing { text-decoration-color: var(--bad); }
 .row.d-add.current, .row.d-remove.current, .row.d-update.current { box-shadow: inset 2px 0 0 var(--ink); }
 .row.d-remove .gtitle, .row.d-remove .gdesc, .row.d-remove .entry-text { color: var(--bad); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--bad) 50%, transparent); }
 .row.d-rejected .gmain, .row.d-rejected .text { opacity: 0.5; }
-.d-mark { display: none; }
 
 .detail { border-top: 1px solid var(--line); padding: var(--pad) var(--pad) var(--pad) calc(var(--pad) + var(--depth) * var(--indent) + var(--twisty) + 10px); }
 .card { display: grid; gap: 14px; min-width: 0; max-width: 760px; }

@@ -5,11 +5,11 @@ const LINK = /^\[([^\]\n]+)\]\(([^)\s]+)\)$/;
 const MAX_CELLS = 250000;
 const INLINE_SIMILARITY = 0.5;
 
-export type DiffOp = ['=' | '-' | '+', string];
+type DiffOp = ['=' | '-' | '+', string];
 
 export const Definitions = createContext<Map<string, string>>(new Map());
 
-export function tokens(s?: string | null) {
+function tokens(s?: string | null) {
   return s === undefined || s === null ? [] : String(s).match(TOKEN) || [];
 }
 
@@ -70,7 +70,7 @@ function lcs(x: string[], y: string[]) {
   return out;
 }
 
-export function ops(a: string[], b: string[]) {
+function ops(a: string[], b: string[]) {
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) start++;
   let endA = a.length;
@@ -123,7 +123,7 @@ function shown(t: string) {
   return link ? link[1] : t;
 }
 
-export function similarity(list: DiffOp[], a: string[], b: string[]) {
+function similarity(list: DiffOp[], a: string[], b: string[]) {
   const same = list.filter(([op]) => op === '=').reduce((sum, [, t]) => sum + shown(t).trim().length, 0);
   const longest = Math.max(a.map(shown).join('').trim().length, b.map(shown).join('').trim().length);
   return longest ? same / longest : 1;

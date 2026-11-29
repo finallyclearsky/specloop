@@ -81,7 +81,7 @@ export function Card({ ctl, n, pane }: { ctl: Controller; n: SpecNode; pane: Pan
       {thread.length > 0 && (
         <div className="thread">
           {thread.map((m, i) => (
-            <div key={i} className={`msg ${isAgent(m.from) ? 'agent' : 'owner'}`}>
+            <div key={i} className="msg">
               <span className="who">
                 {isAgent(m.from) ? 'Agent' : 'You'}
                 <Button className="link" data-act="deleteComment" data-index={i} title="Delete this comment" aria-label={`Delete this comment from ${isAgent(m.from) ? 'the agent' : 'you'}`} disabled={off}>Delete</Button>
