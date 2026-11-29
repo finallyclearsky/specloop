@@ -1,16 +1,14 @@
 import { Tooltip } from '@base-ui/react/tooltip';
 import { memo } from 'react';
 import {
-  COVERS, OP_VERB, RESOLVE, coveringGroup, diffOf, hasCardContent, isDecision, isMarked, noun, plural, proposalOf, stateOf, tally,
+  COVERS, OP_VERB, diffOf, isAgent, isDecision, lastFrom, noun, plural, proposalOf, tally,
 } from '../lib/model';
 import { DiffText, Rich } from '../lib/text';
-import type { Filters, Pane, ReviewState, SpecNode } from '../lib/types';
+import type { Filters, Pane, SpecNode } from '../lib/types';
 
-const STATE: Partial<Record<ReviewState, [string, string, string]>> = {
-  changed: ['Changed', 'c-changed', 'The text changed after you accepted or flagged it'],
-  new: ['New', 'c-review', 'You have not reviewed this yet'],
-  flagged: ['Flagged', 'c-flagged', 'You flagged this. It waits for Claude.'],
-  answered: ['Replied', 'c-replied', 'Claude replied to your flag'],
+const THREAD = {
+  owner: ['Sent', 'c-sent', 'You commented. Waiting for the agent.'],
+  agent: ['Replied', 'c-replied', 'Agent replied to your comment'],
 };
 const STATUS: Record<string, [string, string, string]> = {
   'open defect': ['Defect', 'c-defect', 'Open defect: the code does not do this yet'],
@@ -32,14 +30,10 @@ export function Chip({ text, cls, tip }: { text: string; cls: string; tip: strin
   );
 }
 
-function StateChip({ n }: { n: SpecNode }) {
-  const s = STATE[stateOf(n)];
-  return s ? <Chip text={s[0]} cls={s[1]} tip={s[2]} /> : null;
-}
-
 function ThreadChip({ n }: { n: SpecNode }) {
-  const s = stateOf(n);
-  return s === 'flagged' || s === 'answered' ? <StateChip n={n} /> : null;
+  const last = lastFrom(n);
+  const s = last ? (isAgent(last) ? THREAD.agent : THREAD.owner) : null;
+  return s ? <Chip text={s[0]} cls={s[1]} tip={s[2]} /> : null;
 }
 
 function ProposalChip({ n }: { n: SpecNode }) {
@@ -54,41 +48,31 @@ function GroupChips({ g, filters }: { g: SpecNode; filters: Filters }) {
   return (
     <>
       {t.undecided > 0 && <Chip text={`${t.undecided} p-`} cls="p-update" tip={`${plural(t.undecided, 'proposal waits', 'proposals wait')} for your decision in this group`} />}
-      {t.review > 0 && <Chip text={`${t.review} to review`} cls="c-review" tip={`${plural(t.review, 'item is', 'items are')} new or changed since your review`} />}
-      {t.replied > 0 && <Chip text={`${t.replied} replied`} cls="c-replied" tip={`Claude replied to ${plural(t.replied, 'flag', 'flags')} in this group`} />}
-      {t.flagged > 0 && <Chip text={`${t.flagged} flagged`} cls="c-flagged" tip={`${plural(t.flagged, 'item waits', 'items wait')} for Claude after your flag`} />}
-      {t.remove > 0 && <Chip text={`${t.remove} to remove`} cls="c-remove" tip={`${plural(t.remove, 'item is', 'items are')} marked for removal`} />}
+      {t.replied > 0 && <Chip text={`${t.replied} replied`} cls="c-replied" tip={`Agent replied to ${plural(t.replied, 'comment', 'comments')} in this group`} />}
+      {t.sent > 0 && <Chip text={`${t.sent} sent`} cls="c-sent" tip={`${plural(t.sent, 'comment waits', 'comments wait')} for the agent in this group`} />}
       {t.defect > 0 && <Chip text={`${t.defect} ${t.defect === 1 ? 'defect' : 'defects'}`} cls="c-defect" tip={`${plural(t.defect, 'entry is an open defect', 'entries are open defects')}: the code does not do this yet`} />}
     </>
   );
 }
 
-function RemoveButton({ n }: { n: SpecNode }) {
-  if (!n.item || proposalOf(n)) return null;
-  const marked = isMarked(n);
-  return (
-    <button className={`rm${marked ? ' on' : ''}`} type="button" data-act="toggleRemove" aria-pressed={marked} title={marked ? 'Marked for removal. Click to unmark.' : `Mark this ${noun(n)} for removal`}>
-      ✕
-    </button>
-  );
+function DeleteButton({ n }: { n: SpecNode }) {
+  if (!n.item) return null;
+  const tip = `Delete this ${noun(n)}${n.type === 'group' ? ' with everything in it' : ''}`;
+  return <button className="del" type="button" data-act="delete" title={`${tip} ( x )`} aria-label={tip}>✕</button>;
+}
+
+function AddButton({ n }: { n: SpecNode }) {
+  const tip = n.type === 'entry' ? `Add a ${n.kind} after this one` : n.item ? 'Add an entry or a group in this group, or a group after it' : 'Add a principle, or a group at the top';
+  return <button className="more" type="button" data-act="add" title={`${tip} ( n )`} aria-label={tip}>+</button>;
 }
 
 function HoverActions({ n, busy }: { n: SpecNode; busy: boolean }) {
-  if (!n.item) return null;
   const p = proposalOf(n);
-  if (p) {
-    return (
-      <span className="hacts">
-        <button className={`hbtn ok${p.decision === 'accepted' ? ' on' : ''}`} type="button" data-act="acceptProposal" title="Accept ( a ). Click again to undo." disabled={busy}>Accept</button>
-        <button className={`hbtn no${p.decision === 'rejected' ? ' on' : ''}`} type="button" data-act="rejectProposal" title="Reject ( r ). Click again to undo." disabled={busy}>Reject</button>
-      </span>
-    );
-  }
-  const tip = RESOLVE[stateOf(n)];
-  if (!tip || coveringGroup(n)) return null;
+  if (!p) return null;
   return (
     <span className="hacts">
-      <button className="hbtn ok" type="button" data-act="resolve" title={`${tip} ( a )`} disabled={busy}>Resolve</button>
+      <button className={`hbtn ok${p.decision === 'accepted' ? ' on' : ''}`} type="button" data-act="acceptProposal" title="Accept ( a ). Click again to undo." disabled={busy}>Accept</button>
+      <button className={`hbtn no${p.decision === 'rejected' ? ' on' : ''}`} type="button" data-act="rejectProposal" title="Reject ( r ). Click again to undo." disabled={busy}>Reject</button>
     </span>
   );
 }
@@ -126,6 +110,7 @@ function EntryBody({ n }: { n: SpecNode }) {
     <span className="text">
       <Mark n={n} />
       {proposalOf(n) && <ProposalChip n={n} />}
+      {n.kind === 'definition' && <span className="term">{n.item!.title || n.item!.id}</span>}
       <span className="entry-text"><Changed n={n} field="text" value={n.item!.text || ''} /></span>
       <Why n={n} />
     </span>
@@ -150,7 +135,7 @@ function EntryChips({ n, busy }: { n: SpecNode; busy: boolean }) {
   const status = e.status ? STATUS[e.status] : null;
   return (
     <>
-      <StateChip n={n} />
+      <ThreadChip n={n} />
       {status && <Chip text={status[0]} cls={status[1]} tip={status[2]} />}
       {kind}
       {n.kind === 'behavior' && needs.includes('write the test') && <Chip text="No test" cls="c-test" tip="The test for this entry is not written yet" />}
@@ -162,7 +147,6 @@ function EntryChips({ n, busy }: { n: SpecNode; busy: boolean }) {
         />
       )}
       <HoverActions n={n} busy={busy} />
-      <RemoveButton n={n} />
     </>
   );
 }
@@ -177,7 +161,7 @@ type RowProps = { n: SpecNode; pane: Pane; current: boolean; open: boolean; busy
 export const Row = memo(function Row({ n, pane, current, open, busy, cardOn, filters }: RowProps) {
   const group = n.type === 'group';
   const tree = pane === 'tree';
-  const classes = `row ${n.type}${group && tree && n.depth === 0 ? ' root' : ''}${current ? ' current' : ''}${isMarked(n) ? ' marked' : ''}${diffClass(n)}`;
+  const classes = `row ${n.type}${group && tree && n.depth === 0 ? ' root' : ''}${current ? ' current' : ''}${diffClass(n)}`;
   return (
     <div className={classes} role="treeitem" aria-level={n.depth + 1} aria-expanded={open} data-row={n.key} tabIndex={-1} style={{ '--depth': n.depth } as React.CSSProperties}>
       <span className="tw" aria-hidden="true">{open ? '▾' : '▸'}</span>
@@ -192,15 +176,14 @@ export const Row = memo(function Row({ n, pane, current, open, busy, cardOn, fil
         )}
         {group && tree && (
           <>
-            {diffOf(n) ? <ThreadChip n={n} /> : <StateChip n={n} />}
+            <ThreadChip n={n} />
             <GroupChips g={n} filters={filters} />
             <HoverActions n={n} busy={busy} />
-            <RemoveButton n={n} />
-            {n.item && !hasCardContent(n) && (
-              <button className="more" type="button" data-act="toggleCard" aria-pressed={cardOn} title="Open this group's card: flag it or mark it for removal">⋯</button>
-            )}
           </>
         )}
+        {tree && <AddButton n={n} />}
+        {tree && group && n.item && <button className="more" type="button" data-act="toggleCard" aria-pressed={cardOn} title="Open this group's card: comment, edit or delete">⋯</button>}
+        {tree && <DeleteButton n={n} />}
       </span>
     </div>
   );

@@ -5,9 +5,8 @@ import { Tabs } from '@base-ui/react/tabs';
 import { Toast } from '@base-ui/react/toast';
 import { Tooltip } from '@base-ui/react/tooltip';
 import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
-import { DiffView } from './components/DiffView';
 import { Picker, type PickerItem } from './components/Picker';
-import { Review } from './components/Review';
+import { SpecView } from './components/SpecView';
 import { Controller, toasts } from './lib/controller';
 import { coveringGroup, isWaiting, plural, proposalOf, tabOf } from './lib/model';
 import { Definitions } from './lib/text';
@@ -17,9 +16,9 @@ const ctl = new Controller();
 const ANY = '*';
 
 const FILTERS: { key: keyof Filters; label: string; items: PickerItem[] }[] = [
-  { key: 'review', label: 'Review state', items: [
-    { value: ANY, label: 'Any review state' }, { value: 'todo', label: 'To review' }, { value: 'flagged', label: 'Flagged' },
-    { value: 'accepted', label: 'Accepted' }, { value: 'remove', label: 'Marked for removal' },
+  { key: 'comment', label: 'Comments', items: [
+    { value: ANY, label: 'Any comments' }, { value: 'any', label: 'Has comments' }, { value: 'agent', label: 'Agent replied' },
+    { value: 'owner', label: 'Waiting for agent' },
   ] },
   { key: 'status', label: 'Status', items: [
     { value: ANY, label: 'Any status' }, { value: 'open defect', label: 'Open defect' }, { value: 'not checked', label: 'Not checked' },
@@ -44,13 +43,14 @@ const KEYS: [string[][], string][] = [
   [[['L']], 'Expand the whole group, with every group inside it'],
   [[['H']], 'Collapse the whole group, with every group inside it'],
   [[['Enter'], ['Space']], 'Open or close the row'],
-  [[['a']], 'Accept the proposal, or resolve Claude\'s reply, on an entry or a group'],
+  [[['a']], 'Accept the proposal'],
   [[['r']], 'Reject the proposal'],
-  [[['f']], 'Write a note. Accept, Reject and Flag send it to Claude.'],
-  [[['⌘', 'Enter']], 'Flag with the note'],
-  [[['x']], 'Mark or unmark the entry or group for removal'],
+  [[['c']], 'Write a comment for the agent on the entry or the group'],
+  [[['e']], 'Edit the entry or the group'],
+  [[['x']], 'Delete the entry or the group'],
+  [[['n']], 'Add an entry after the entry, or an entry or a group in or after the group'],
   [[['/']], 'Search'],
-  [[['Esc']], 'Close the note, the search or this list'],
+  [[['Esc']], 'Leave the form, the comment, the search or this list'],
   [[['?']], 'Show or hide this list'],
 ];
 
@@ -79,7 +79,7 @@ function Help() {
               </div>
             ))}
           </dl>
-          <p className="hint">The arrow keys work like <kbd>h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd>. Click an item in the review queue to work there: <kbd>j</kbd> <kbd>k</kbd> move between its items, and a decided or flagged item moves to the bottom. On the Diff tab, <kbd>j</kbd> <kbd>k</kbd> move between changes.</p>
+          <p className="hint">The arrow keys work like <kbd>h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd>. Click an item in the review queue to work there: <kbd>j</kbd> <kbd>k</kbd> move between its items, and an item moves to the bottom when you decide it or comment on it. In a form or a comment, <kbd>Enter</kbd> saves or sends and <kbd>Shift</kbd> <kbd>Enter</kbd> starts a new line.</p>
           <Dialog.Close className="btn">Close</Dialog.Close>
         </Dialog.Popup>
       </Dialog.Portal>
@@ -111,9 +111,9 @@ function focusPending() {
   ctl.focus = null;
   const pane = document.getElementById(f.pane);
   if (!pane) return;
-  if (f.note) {
-    const note = pane.querySelector<HTMLTextAreaElement>(`.card[data-id="${CSS.escape(f.key)}"] textarea`);
-    if (note) note.focus();
+  if (f.comment) {
+    const box = pane.querySelector<HTMLTextAreaElement>(`.card[data-id="${CSS.escape(f.key)}"] .comment textarea`);
+    if (box) box.focus();
     return;
   }
   const row = pane.querySelector<HTMLElement>(`.row[data-row="${CSS.escape(f.key)}"]`);
@@ -132,7 +132,6 @@ export function App() {
     return () => document.removeEventListener('keydown', onKey);
   }, []);
   const title = ctl.info ? `${ctl.info.title} spec` : 'Spec';
-  const review = ctl.tab !== 'diff';
   return (
     <Tooltip.Provider delay={350}>
       <Toast.Provider toastManager={toasts}>
@@ -144,46 +143,42 @@ export function App() {
                 <Tabs.List className="tabs" aria-label="Spec parts">
                   <Tabs.Tab className="tab" value="spec">Spec<TabCount tab="spec" /></Tabs.Tab>
                   <Tabs.Tab className="tab" value="definitions">Definitions<TabCount tab="definitions" /></Tabs.Tab>
-                  <Tabs.Tab className="tab" value="diff">Diff</Tabs.Tab>
                 </Tabs.List>
                 <span className={`live${ctl.live ? '' : ' off'}`} title={ctl.live ? 'This page follows docs/spec.json as it changes' : 'Lost the connection to spec'}>{ctl.live ? 'Live' : 'Offline'}</span>
                 <div className="tools">
-                  {review && <Button className="btn" title="Expand every group" onClick={() => ctl.expandAll(true)}>Expand all</Button>}
-                  {review && <Button className="btn" title="Collapse every group" onClick={() => ctl.expandAll(false)}>Collapse all</Button>}
+                  <Button className="btn" title="Expand every group" onClick={() => ctl.expandAll(true)}>Expand all</Button>
+                  <Button className="btn" title="Collapse every group" onClick={() => ctl.expandAll(false)}>Collapse all</Button>
                   <Button className="btn key" title="Keyboard shortcuts ( ? )" aria-label="Keyboard shortcuts" onClick={() => ctl.setHelp(true)}>?</Button>
                 </div>
               </div>
-              {review && (
-                <div className="wrap filters">
-                  {FILTERS.map(f => (
-                    <Picker key={f.key} label={f.label} value={ctl.filters[f.key] || ANY} items={f.items} onChange={value => ctl.setFilter(f.key, value === ANY ? '' : value)} />
-                  ))}
-                  <Input
-                    id="search"
-                    className="search"
-                    type="search"
-                    placeholder="Search text, IDs, tests and needs"
-                    title="Search. Press / to come here."
-                    aria-label="Search"
-                    defaultValue={ctl.filters.q}
-                    onChange={e => ctl.setFilter('q', e.target.value.trim())}
-                    onKeyDown={e => {
-                      if (e.key !== 'Escape') return;
-                      e.preventDefault();
-                      e.currentTarget.blur();
-                      ctl.pane = 'tree';
-                      if (ctl.current) ctl.setCurrent(ctl.current, true);
-                    }}
-                  />
-                </div>
-              )}
+              <div className="wrap filters">
+                {FILTERS.map(f => (
+                  <Picker key={f.key} label={f.label} value={ctl.filters[f.key] || ANY} items={f.items} onChange={value => ctl.setFilter(f.key, value === ANY ? '' : value)} />
+                ))}
+                <Input
+                  id="search"
+                  className="search"
+                  type="search"
+                  placeholder="Search text, IDs, tests and needs"
+                  title="Search. Press / to come here."
+                  aria-label="Search"
+                  defaultValue={ctl.filters.q}
+                  onChange={e => ctl.setFilter('q', e.target.value.trim())}
+                  onKeyDown={e => {
+                    if (e.key !== 'Escape') return;
+                    e.preventDefault();
+                    e.currentTarget.blur();
+                    ctl.pane = 'tree';
+                    if (ctl.current) ctl.setCurrent(ctl.current, true);
+                  }}
+                />
+              </div>
             </header>
-            {!ctl.live && <div className="wrap"><div className="banner bad">The connection to spec is lost. Run spec again in the repository, then reload this page.</div></div>}
+            {!ctl.live && <div className="wrap"><div className="banner bad">The connection to spec is lost. Run `spec ui` in the repository, then reload this page.</div></div>}
             {ctl.banner && <div className="wrap"><div className="banner bad">{ctl.banner}</div></div>}
             <main className="wrap">
-              <Tabs.Panel className="panel" value="spec"><Review ctl={ctl} /></Tabs.Panel>
-              <Tabs.Panel className="panel" value="definitions"><Review ctl={ctl} /></Tabs.Panel>
-              <Tabs.Panel className="panel" value="diff"><DiffView ctl={ctl} /></Tabs.Panel>
+              <Tabs.Panel className="panel" value="spec"><SpecView ctl={ctl} /></Tabs.Panel>
+              <Tabs.Panel className="panel" value="definitions"><SpecView ctl={ctl} /></Tabs.Panel>
             </main>
           </Tabs.Root>
           <Help />

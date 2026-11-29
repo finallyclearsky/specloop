@@ -129,12 +129,6 @@ export function similarity(list: DiffOp[], a: string[], b: string[]) {
   return longest ? same / longest : 1;
 }
 
-export function close(was: string, now: string) {
-  const x = tokens(was);
-  const y = tokens(now);
-  return similarity(ops(x, y), x, y) >= INLINE_SIMILARITY;
-}
-
 export function DiffText({ was, now, inline }: { was?: string | null; now?: string | null; inline?: boolean }) {
   const a = tokens(was);
   const b = tokens(now);
@@ -149,8 +143,4 @@ export function DiffText({ was, now, inline }: { was?: string | null; now?: stri
       <ins className="d-ins d-line"><Tokens list={b} /></ins>
     </>
   );
-}
-
-export function hasDiff(was?: string | null, now?: string | null) {
-  return tokens(was).length > 0 || tokens(now).length > 0;
 }

@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [react()],
   base: './',
   build: {
-    outDir: '../dist',
+    outDir: '../spec_cli/dist',
     emptyOutDir: true,
     rollupOptions: { output: { entryFileNames: 'assets/spec.js', assetFileNames: 'assets/spec[extname]' } },
   },

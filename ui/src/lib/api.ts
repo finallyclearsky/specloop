@@ -1,4 +1,4 @@
-import type { Info, Revision, Side } from './types';
+import type { Info, Side } from './types';
 
 async function json<T>(path: string): Promise<T> {
   const response = await fetch(path, { cache: 'no-store' });
@@ -10,12 +10,8 @@ export function getInfo() {
   return json<Info>('api/info');
 }
 
-export function getSpec(rev = '') {
-  return json<Side>(rev ? `api/spec?rev=${encodeURIComponent(rev)}` : 'api/spec');
-}
-
-export function getRevisions() {
-  return json<Revision[]>('api/revisions');
+export function getSpec() {
+  return json<Side>('api/spec');
 }
 
 export async function putSpec(text: string, version: string) {

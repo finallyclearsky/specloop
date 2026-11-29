@@ -2,19 +2,15 @@ import { Toast } from '@base-ui/react/toast';
 import type { MouseEvent } from 'react';
 import { getInfo, getSpec, putSpec, store, watch } from './api';
 import {
-  COVERS, RESOLVE, buildModel, coveringGroup, filtering, findItem, hasCardContent, hashOf, isMarked, label, matches,
-  proposalOf, proposalsInside, queueNodes, stateOf, subgroups, tabOf, tabRoots, textOf,
+  addChoices, buildModel, coveringGroup, fill, filtering, findItem, freeId, idProblem, insertItem, isAgent, kindOf,
+  label, matches, missing, named, newItem, plural, proposalOf, proposalsInside, queueNodes, relink, removeItem, subgroups, tabOf, tabRoots, upgrade,
 } from './model';
-import type { Filters, Info, Item, Model, Pane, Review, Spec, SpecNode, Tab, Target } from './types';
+import type { Fields, Filters, Form, Info, Model, Pane, Spec, SpecNode, Tab } from './types';
 
 export const toasts = Toast.createToastManager();
 
-type Focus = { pane: Pane; key: string; scroll: '' | 'nearest' | 'center'; note?: boolean };
+type Focus = { pane: Pane; key: string; scroll: '' | 'nearest' | 'center'; comment?: boolean };
 type Saved = Partial<Filters> & { tab?: Tab; expanded?: string[]; open?: string[]; current?: string | null; queueKey?: string | null };
-
-function clone<T>(value: T | undefined): T | null {
-  return value ? JSON.parse(JSON.stringify(value)) : null;
-}
 
 export class Controller {
   info: Info | null = null;
@@ -23,7 +19,7 @@ export class Controller {
   banner = '';
   live = true;
   tab: Tab = 'spec';
-  filters: Filters = { review: '', status: '', proposal: '', kind: '', q: '' };
+  filters: Filters = { comment: '', status: '', proposal: '', kind: '', q: '' };
   expanded = new Set<string>();
   open = new Set<string>();
   filterCollapsed = new Set<string>();
@@ -35,6 +31,7 @@ export class Controller {
   drafts = new Map<string, string>(Object.entries(store.get<Record<string, string>>('spec.drafts', {})));
   draftEpoch = 0;
   help = false;
+  form: Form | null = null;
   focus: Focus | null = null;
   private rev = 0;
   private listeners = new Set<() => void>();
@@ -42,8 +39,9 @@ export class Controller {
 
   constructor() {
     const saved = store.get<Saved>('spec.tree', {});
-    this.tab = saved.tab || 'spec';
+    this.tab = saved.tab === 'definitions' ? 'definitions' : 'spec';
     for (const key of Object.keys(this.filters) as (keyof Filters)[]) this.filters[key] = saved[key] || '';
+    if (this.filters.comment === 'claude') this.filters.comment = 'agent';
     this.expanded = new Set(saved.expanded || []);
     this.open = new Set(saved.open || []);
     this.current = saved.current || null;
@@ -86,6 +84,7 @@ export class Controller {
       if (side.version === this.version && this.model) return;
       this.model = buildModel(JSON.parse(side.text));
       this.version = side.version;
+      if (this.form && !this.model.byKey.has(this.form.key)) this.form = null;
       this.banner = '';
     } catch {
       this.banner = this.model ? 'Could not read docs/spec.json. This page shows the last copy it read.' : 'Could not read docs/spec.json.';
@@ -93,11 +92,11 @@ export class Controller {
     this.emit();
   }
 
-  toast(text: string, undo?: () => void) {
+  toast(text: string, action?: () => void, name = 'Undo') {
     const id: string = toasts.add({
       description: text,
       timeout: 6000,
-      actionProps: undo ? { children: 'Undo', onClick: () => { toasts.close(id); undo(); } } : undefined,
+      actionProps: action ? { children: name, onClick: () => { toasts.close(id); action(); } } : undefined,
     });
   }
 
@@ -136,13 +135,9 @@ export class Controller {
     else this.expanded.delete(g.key);
   }
 
-  cardShown(n: SpecNode) {
-    return n.type === 'group' && hasCardContent(n) ? this.isExpanded(n) : this.open.has(n.key);
-  }
-
   visibleRows() {
     const rows: SpecNode[] = [];
-    if (!this.model || this.tab === 'diff') return rows;
+    if (!this.model) return rows;
     const f = this.filters;
     const on = filtering(f);
     const stack = tabRoots(this.model, this.tab).slice().reverse();
@@ -169,6 +164,7 @@ export class Controller {
   setTab(tab: Tab) {
     if (tab === this.tab) return;
     this.tab = tab;
+    this.form = null;
     this.queueKey = null;
     this.current = null;
     this.saveUi();
@@ -331,100 +327,199 @@ export class Controller {
   private async edit(change: (spec: Spec) => void) {
     for (let attempt = 0; attempt < 3; attempt++) {
       const side = await getSpec();
-      const spec = JSON.parse(side.text) as Spec;
+      const spec = upgrade(JSON.parse(side.text) as Spec);
       change(spec);
       if (await putSpec(JSON.stringify(spec, null, 2) + '\n', side.version)) return side.text;
     }
     throw new Error('The file kept changing.');
   }
 
-  private async restore(text: string) {
-    const side = await getSpec();
-    await putSpec(text, side.version);
-    await this.load();
+  private undo(before: string, then?: () => void) {
+    const after = this.version;
+    return async () => {
+      const side = await getSpec();
+      if (side.version !== after || !(await putSpec(before, side.version))) {
+        this.toast('Cannot undo: the spec changed after that.');
+        return;
+      }
+      if (then) then();
+      await this.load();
+    };
+  }
+
+  private rekey(n: SpecNode, id: string) {
+    const from = label(n);
+    const to = from.replace(/[^.]+$/, id);
+    const map = (key: string) => {
+      if (n.type === 'entry') return key === from ? to : key;
+      const mark = key.startsWith('g:') ? 'g:' : '';
+      const rest = key.slice(mark.length);
+      if (rest === from) return mark ? mark + to : key;
+      return rest.startsWith(from + '.') ? mark + to + rest.slice(from.length) : key;
+    };
+    this.expanded = new Set([...this.expanded].map(map));
+    this.open = new Set([...this.open].map(map));
+    this.current = this.current && map(this.current);
+    this.queueKey = this.queueKey && map(this.queueKey);
+    this.saveUi();
+    return map(n.key);
   }
 
   private failed(n: SpecNode) {
     this.busy.delete(n.key);
     this.emit();
-    this.toast('Could not save. Check that spec still runs in the terminal.');
+    this.toast('Could not save. Check that `spec ui` is still running in the terminal.');
     return false;
   }
 
-  private async decide(n: SpecNode, decision: 'accepted' | 'rejected' | null, text: string, note: string) {
+  private showCard(n: SpecNode) {
+    if (this.pane === 'queue' && coveringGroup(n)) this.queueInner.add(n.key);
+    else if (this.pane === 'queue') this.queueKey = n.key;
+    else {
+      this.open.add(n.key);
+      this.current = n.key;
+    }
+    this.saveUi();
+  }
+
+  startAdd(key: string | null) {
+    if (!this.model) return;
+    const row = this.node(key);
+    const n = row || this.node(this.tab === 'definitions' ? 'g:definitions' : 'g:principles')!;
+    const choice = !row && this.tab === 'spec' ? 'after' : addChoices(n)[0].value;
+    this.form = { key: n.key, choice, id: '', idEdited: false, text: '', title: '', description: '', error: '' };
+    this.pane = 'tree';
+    if (row) this.current = row.key;
+    this.emit();
+  }
+
+  startEdit(key: string | null) {
+    const n = this.item(key);
+    if (!n) return;
+    const e = n.item!;
+    this.showCard(n);
+    this.form = { key: n.key, choice: null, id: e.id, idEdited: true, text: e.text || '', title: e.title || (n.kind === 'definition' ? e.id : ''), description: e.description || '', error: '' };
+    this.emit();
+  }
+
+  setForm(patch: Partial<Fields & { choice: string }>) {
+    const f = this.form;
+    const n = f && this.node(f.key);
+    if (!f || !n) return;
+    Object.assign(f, patch, { error: '' });
+    if (f.choice !== null) {
+      if ('id' in patch) f.idEdited = !!patch.id;
+      if (!f.idEdited) f.id = freeId(this.model!, n, f.choice, named(kindOf(n, f.choice)) ? f.title : f.text);
+    }
+    this.emit();
+  }
+
+  cancelForm() {
+    const f = this.form;
+    if (!f) return;
+    this.form = null;
+    if (f.choice === null) this.focusTarget(f.key);
+    else if (this.current) this.setCurrent(this.current, false);
+    else this.emit();
+  }
+
+  async submitForm() {
+    const f = this.form;
+    const n = f && this.node(f.key);
+    if (!f || !n || this.busy.has('form')) return;
+    const kind = kindOf(n, f.choice);
+    const d: Fields = { id: f.id.trim(), text: f.text.trim(), title: f.title.trim(), description: f.description.trim() };
+    f.error = missing(kind, d) || idProblem(this.model!, n, f.choice, d.id);
+    if (!f.error) this.busy.add('form');
+    this.emit();
+    if (f.error) return;
+    try {
+      if (f.choice === null) await this.saveEdit(n, d);
+      else await this.saveAdd(n, f.choice, d);
+    } catch {
+      f.error = 'Could not save. Check that `spec ui` is still running in the terminal.';
+    }
+    this.busy.delete('form');
+    this.emit();
+  }
+
+  private async saveAdd(n: SpecNode, choice: string, d: Fields) {
+    let key = '';
+    const before = await this.edit(spec => {
+      key = insertItem(spec, n, choice, newItem(kindOf(n, choice), d));
+    });
+    this.form = null;
+    await this.load();
+    const added = this.node(key);
+    for (let g = added && added.parent; g; g = g.parent) this.setExpanded(g, true);
+    this.setCurrent(key, true);
+    this.toast(`Added ${key.replace(/^g:/, '')}.`, this.undo(before));
+  }
+
+  private async saveEdit(n: SpecNode, d: Fields) {
+    const was = n.item!.id;
+    const before = await this.edit(spec => {
+      const item = fill(findItem(spec, n.target), n.kind, d);
+      if (d.id === was) return;
+      item.id = d.id;
+      if (n.kind === 'definition') relink(spec, was, d.id);
+    });
+    this.form = null;
+    const key = d.id === was ? n.key : this.rekey(n, d.id);
+    await this.load();
+    const now = this.node(key);
+    this.toast(`Changed ${label(n)}.`, this.undo(before, () => now && d.id !== was && this.rekey(now, was)));
+    this.focusTarget(key);
+  }
+
+  async remove(key: string | null, sure = false) {
+    const n = this.item(key);
+    if (!n || this.busy.has(n.key)) return;
+    if (n.nodes.length && !sure) {
+      const inside = [plural(n.entries.length, 'entry', 'entries'), plural(n.nodes.length - n.entries.length, 'group', 'groups')].filter(x => !x.startsWith('0 '));
+      this.toast(`${n.title} holds ${inside.join(' and ')}.`, () => this.remove(key, true), 'Delete all');
+      return;
+    }
+    const rows = this.visibleRows();
+    const i = rows.indexOf(n);
     this.busy.add(n.key);
     this.emit();
     try {
-      const before = await this.edit(spec => {
-        const item = findItem(spec, n.target);
-        const p = item.proposal!;
-        if (decision) p.decision = decision;
-        else delete p.decision;
-        if (decision && n.type === 'group' && p.op === 'add') for (const inner of proposalsInside(item)) if (!inner.decision) inner.decision = decision;
-        if (note) {
-          const r: Review = item.review || { decision: 'open', textHash: hashOf(textOf(n)) };
-          r.thread = (r.thread || []).concat({ from: 'owner', text: note });
-          item.review = r;
-        }
-      });
+      const before = await this.edit(spec => removeItem(spec, n.target));
       this.busy.delete(n.key);
+      if (this.current === n.key || (this.current && this.model!.byKey.get(this.current) && n.nodes.includes(this.model!.byKey.get(this.current)!))) this.current = i > 0 ? rows[i - 1].key : null;
+      if (this.queueKey === n.key) this.queueKey = null;
       await this.load();
-      this.toast(text, () => this.restore(before));
-      return true;
+      this.saveUi();
+      this.toast(`Deleted ${label(n)}.`, this.undo(before));
     } catch {
-      return this.failed(n);
+      this.failed(n);
     }
   }
 
-  private post(updates: { target: Target; review: Review | null }[]) {
-    return this.edit(spec => {
-      for (const { target, review } of updates) {
-        const found: Item = findItem(spec, target);
-        if (review === null) delete found.review;
-        else found.review = review;
-      }
+  private decide(n: SpecNode, decision: 'accepted' | 'rejected' | null, text: string, note: string) {
+    return this.change(n, text, spec => {
+      const item = findItem(spec, n.target);
+      const p = item.proposal!;
+      if (decision) p.decision = decision;
+      else delete p.decision;
+      if (decision && n.type === 'group' && p.op === 'add') for (const inner of proposalsInside(item)) if (!inner.decision) inner.decision = decision;
+      if (note) item.thread = (item.thread || []).concat({ from: 'owner', text: note });
     });
   }
 
-  private async write(n: SpecNode, next: Review, text: string) {
-    const prev = { target: n.target, review: clone(n.item!.review) };
-    this.busy.add(n.key);
-    this.emit();
-    try {
-      await this.post([{ target: n.target, review: next }]);
-      this.busy.delete(n.key);
-      await this.load();
-      this.toast(text, async () => {
-        await this.post([prev]);
-        await this.load();
-      });
-      return true;
-    } catch {
-      return this.failed(n);
-    }
-  }
-
-  private review(n: SpecNode, decision: Review['decision'], note?: string) {
-    const out: Review = { decision, textHash: hashOf(textOf(n)) };
-    const thread = clone(n.item!.review && n.item!.review.thread) || [];
-    if (note) thread.push({ from: 'owner', text: note });
-    if (decision !== 'accepted' && thread.length) out.thread = thread;
-    if (isMarked(n)) out.remove = true;
-    return out;
-  }
-
-  private reviewable(key: string | null) {
+  private item(key: string | null) {
     const n = this.node(key);
     return n && n.item ? n : null;
   }
 
   private async markProposal(key: string | null, decision: 'accepted' | 'rejected') {
-    const n = this.reviewable(key);
+    const n = this.item(key);
     const p = n && proposalOf(n);
     if (!n || !p) return;
     const note = (this.drafts.get(n.key) || '').trim();
     const undo = p.decision === decision;
-    const text = undo ? `Cleared the mark on p-${p.op} for ${label(n)}.` : `Marked p-${p.op} on ${label(n)} as ${decision}.`;
+    const text = undo ? `Took back your decision on ${label(n)}.` : `${decision === 'accepted' ? 'Accepted' : 'Rejected'} the proposal on ${label(n)}.`;
     if (!(await this.decide(n, undo ? null : decision, text, note))) return;
     if (note) this.clearDraft(n.key);
     if (!undo) this.settleQueue(n.key);
@@ -439,70 +534,80 @@ export class Controller {
     return this.markProposal(key, 'rejected');
   }
 
-  async toggleRemove(key: string | null) {
-    const n = this.reviewable(key);
-    if (!n || proposalOf(n)) return;
-    const r: Review = clone(n.item!.review) || { decision: n.type === 'group' ? 'accepted' : 'open', textHash: hashOf(textOf(n)) };
-    const marking = !r.remove;
-    if (marking) r.remove = true;
-    else delete r.remove;
-    if (await this.write(n, r, `${marking ? 'Marked' : 'Unmarked'} ${label(n)} for removal.`)) this.focusTarget(n.key);
-  }
-
-  async accept(key: string | null) {
-    const n = this.reviewable(key);
-    if (!n) return;
-    if (proposalOf(n)) await this.acceptProposal(key);
-    else if (RESOLVE[stateOf(n)]) await this.resolve(n.key);
-  }
-
-  async resolve(key: string) {
-    const n = this.reviewable(key);
-    if (!n) return;
-    if (await this.write(n, this.review(n, 'accepted'), `Resolved ${label(n)}.`)) {
-      this.clearDraft(key);
-      this.settleQueue(key);
-      this.emit();
+  private async change(n: SpecNode, text: string, change: (spec: Spec) => void) {
+    this.busy.add(n.key);
+    this.emit();
+    try {
+      const before = await this.edit(change);
+      this.busy.delete(n.key);
+      await this.load();
+      this.toast(text, this.undo(before));
+      return true;
+    } catch {
+      return this.failed(n);
     }
   }
 
-  async sendFlag(key: string) {
-    const n = this.reviewable(key);
-    if (!n) return;
-    const note = (this.drafts.get(key) || '').trim();
-    if (!note) {
-      this.toast('Write a note first. It tells Claude what to change.');
+  async comment(key: string | null) {
+    const n = this.item(key);
+    if (!n || this.busy.has(n.key)) return;
+    const text = (this.drafts.get(n.key) || '').trim();
+    if (!text) {
+      this.toast('Write the comment first.');
       return;
     }
-    if (await this.write(n, this.review(n, 'flagged', note), `Flagged ${label(n)}.`)) {
-      this.clearDraft(key);
-      this.settleQueue(key);
-      this.emit();
-    }
-  }
-
-  openNote(key: string | null) {
-    const n = this.reviewable(key);
-    if (!n) return;
-    if (this.pane === 'queue' && coveringGroup(n)) this.queueInner.add(n.key);
-    else if (this.pane === 'queue') this.queueKey = n.key;
-    else {
-      if (n.type === 'group') this.setExpanded(n, true);
-      this.open.add(n.key);
-      this.current = n.key;
-    }
-    this.saveUi();
-    this.focus = { pane: this.pane, key: n.key, scroll: '', note: true };
+    const sent = await this.change(n, `Sent. The agent reads it at its next spec todo.`, spec => {
+      const item = findItem(spec, n.target);
+      item.thread = (item.thread || []).concat({ from: 'owner', text });
+    });
+    if (!sent) return;
+    this.clearDraft(n.key);
+    this.settleQueue(n.key);
     this.emit();
   }
 
-  act(name: string, key: string) {
-    if (name === 'resolve') this.resolve(key);
-    else if (name === 'flag') this.sendFlag(key);
-    else if (name === 'toggleRemove') this.toggleRemove(key);
+  async closeThread(key: string | null) {
+    const n = this.item(key);
+    if (!n || this.busy.has(n.key)) return;
+    await this.change(n, `Deleted all the comments on ${label(n)}.`, spec => {
+      delete findItem(spec, n.target).thread;
+    });
+  }
+
+  async deleteComment(key: string | null, index: number) {
+    const n = this.item(key);
+    const m = n && (n.item!.thread || [])[index];
+    if (!n || !m || this.busy.has(n.key)) return;
+    await this.change(n, `Deleted ${isAgent(m.from) ? "the agent's comment" : 'your comment'} on ${label(n)}.`, spec => {
+      const item = findItem(spec, n.target);
+      const thread = item.thread || [];
+      const at = thread[index] && thread[index].from === m.from && thread[index].text === m.text ? index : thread.findIndex(x => x.from === m.from && x.text === m.text);
+      if (at < 0) return;
+      thread.splice(at, 1);
+      if (thread.length) item.thread = thread;
+      else delete item.thread;
+    });
+  }
+
+  startComment(key: string | null) {
+    const n = this.item(key);
+    if (!n) return;
+    this.showCard(n);
+    if (this.form && this.form.choice === null && this.form.key === n.key) this.form = null;
+    this.focus = { pane: this.pane, key: n.key, scroll: '', comment: true };
+    this.emit();
+  }
+
+  act(name: string, key: string, index = 0) {
+    if (name === 'comment') this.comment(key);
+    else if (name === 'deleteComment') this.deleteComment(key, index);
+    else if (name === 'closeThread') this.closeThread(key);
     else if (name === 'toggleCard') this.toggleCard(key);
     else if (name === 'acceptProposal') this.acceptProposal(key);
     else if (name === 'rejectProposal') this.rejectProposal(key);
+    else if (name === 'add') this.startAdd(key);
+    else if (name === 'edit') this.startEdit(key);
+    else if (name === 'delete') this.remove(key);
   }
 
   paneClick(name: Pane, e: MouseEvent) {
@@ -518,11 +623,11 @@ export class Controller {
     const card = target.closest<HTMLElement>('.card');
     const row = target.closest<HTMLElement>('.row[data-row]');
     if (button) {
-      this.act(button.dataset.act!, card ? card.dataset.id! : row!.dataset.row!);
+      this.act(button.dataset.act!, card ? card.dataset.id! : row!.dataset.row!, Number(button.dataset.index || 0));
       return;
     }
     if (card) {
-      if (!target.closest('a, textarea, button')) this.focusTarget(card.dataset.id!);
+      if (!target.closest('a, textarea, input, button')) this.focusTarget(card.dataset.id!);
       return;
     }
     if (row) {
@@ -552,7 +657,7 @@ export class Controller {
       this.setHelp(!this.help);
       return;
     }
-    if (this.help || !this.model || this.tab === 'diff') return;
+    if (this.help || !this.model) return;
     if ((e.key === 'Enter' || e.key === ' ') && target.closest('button, a')) return;
     const name = !e.shiftKey ? e.key : e.key.startsWith('Arrow') ? 'Shift+' + e.key : e.key.toUpperCase();
     const queue = this.pane === 'queue';
@@ -565,10 +670,12 @@ export class Controller {
       H: () => !queue && this.setSubtree(false),
       Enter: () => this.openRow(),
       ' ': () => this.openRow(),
-      a: () => this.accept(this.target()),
+      a: () => this.acceptProposal(this.target()),
       r: () => this.rejectProposal(this.target()),
-      f: () => this.openNote(this.target()),
-      x: () => this.toggleRemove(this.target()),
+      c: () => this.startComment(this.target()),
+      x: () => this.remove(this.target()),
+      n: () => !queue && this.startAdd(this.current),
+      e: () => this.startEdit(this.target()),
       '/': () => document.getElementById('search')?.focus(),
     };
     keys.ArrowDown = keys.j;
@@ -583,5 +690,3 @@ export class Controller {
     action();
   }
 }
-
-export const COVERING = COVERS;

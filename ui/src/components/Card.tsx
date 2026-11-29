@@ -1,9 +1,10 @@
 import { Button } from '@base-ui/react/button';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Controller } from '../lib/controller';
-import { RESOLVE, coveringGroup, isDecision, isMarked, label, linkedFrom, noun, plural, proposalOf, stateOf, testsText } from '../lib/model';
+import { coveringGroup, isAgent, isDecision, label, linkedFrom, plural, proposalOf, testsText } from '../lib/model';
 import { DiffText, Rich } from '../lib/text';
 import type { Pane, SpecNode } from '../lib/types';
+import { ItemForm } from './ItemForm';
 
 function Meta({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -49,13 +50,13 @@ export function Card({ ctl, n, pane }: { ctl: Controller; n: SpecNode; pane: Pan
   useEffect(() => setNote(ctl.drafts.get(n.key) || ''), [ctl, n.key, ctl.draftEpoch]);
   const e = n.item!;
   const p = e.proposal;
-  const thread = (e.review && e.review.thread) || [];
-  const state = stateOf(n);
+  const thread = e.thread || [];
   const shown = (e.needs || []).filter(x => x !== 'write the test');
   const off = ctl.busy.has(n.key);
   const users = n.kind === 'definition' ? linkedFrom(ctl.model!, n) : [];
   const covered = coveringGroup(n) && !p;
   const scopeText = scope(n);
+  const ed = ctl.form && ctl.form.choice === null && ctl.form.key === n.key ? ctl.form : null;
   return (
     <article className="card" data-id={n.key}>
       <dl className="meta">
@@ -76,55 +77,59 @@ export function Card({ ctl, n, pane }: { ctl: Controller; n: SpecNode; pane: Pan
           </Meta>
         )}
         {scopeText && <Meta name="Scope">{scopeText}</Meta>}
-        {isMarked(n) && <Meta name="Removal">You marked this {noun(n)} for removal.</Meta>}
       </dl>
       {thread.length > 0 && (
         <div className="thread">
           {thread.map((m, i) => (
-            <div key={i} className={`msg ${m.from === 'claude' ? 'claude' : 'owner'}`}>
-              <span className="who">{m.from === 'claude' ? 'Claude' : 'You'}</span>
+            <div key={i} className={`msg ${isAgent(m.from) ? 'agent' : 'owner'}`}>
+              <span className="who">
+                {isAgent(m.from) ? 'Agent' : 'You'}
+                <Button className="link" data-act="deleteComment" data-index={i} title="Delete this comment" aria-label={`Delete this comment from ${isAgent(m.from) ? 'the agent' : 'you'}`} disabled={off}>Delete</Button>
+              </span>
               <p><Rich text={m.text} /></p>
             </div>
           ))}
+          <Button className="link" data-act="closeThread" title="Delete all the comments here" disabled={off}>Delete all comments</Button>
         </div>
       )}
-      <div className="note">
-        <textarea
-          value={note}
-          placeholder={p ? 'Note for Claude. It goes with Accept, Reject or Flag.' : 'Note for Claude. It goes with Flag.'}
-          aria-label={`Note for ${label(n)}`}
-          onChange={event => {
-            setNote(event.target.value);
-            ctl.setDraft(n.key, event.target.value);
-          }}
-          onKeyDown={event => {
-            ctl.pane = pane;
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-              event.preventDefault();
-              ctl.sendFlag(n.key);
-            }
-            if (event.key === 'Escape') {
-              event.preventDefault();
-              ctl.focusTarget(n.key);
-            }
-          }}
-        />
-      </div>
-      <div className="actions">
-        {!covered && p && (
-          <>
-            <Button className="btn accept" data-act="acceptProposal" aria-pressed={p.decision === 'accepted'} disabled={off}>{p.decision === 'accepted' ? 'Undo accept' : 'Accept'}</Button>
-            <Button className="btn" data-act="rejectProposal" aria-pressed={p.decision === 'rejected'} disabled={off}>{p.decision === 'rejected' ? 'Undo reject' : 'Reject'}</Button>
-          </>
-        )}
-        {!covered && !p && (
-          <>
-            {RESOLVE[state] && <Button className="btn accept" data-act="resolve" title={RESOLVE[state]} disabled={off}>Resolve</Button>}
-            <Button className="btn" data-act="toggleRemove" disabled={off}>{isMarked(n) ? 'Unmark for removal' : 'Mark for removal'}</Button>
-          </>
-        )}
-        <Button className="btn flag" data-act="flag" title="Flag with the note ( ⌘Enter )" disabled={off}>Flag</Button>
-      </div>
+      {ed && <ItemForm ctl={ctl} form={ed} n={n} />}
+      {!ed && (
+        <div className="comment">
+          <textarea
+            value={note}
+            placeholder={p && !covered ? 'Comment for the agent. Accept and Reject send it too.' : 'Comment for the agent'}
+            aria-label={`Comment on ${label(n)}`}
+            onChange={event => {
+              setNote(event.target.value);
+              ctl.setDraft(n.key, event.target.value);
+            }}
+            onKeyDown={event => {
+              ctl.pane = pane;
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                ctl.comment(n.key);
+              }
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                ctl.focusTarget(n.key);
+              }
+            }}
+          />
+          <Button className="btn" data-act="comment" title="Send the comment to the agent ( Enter )" disabled={off || !note.trim()}>Send</Button>
+        </div>
+      )}
+      {!ed && (
+        <div className="actions">
+          {!covered && p && (
+            <>
+              <Button className="btn accept" data-act="acceptProposal" aria-pressed={p.decision === 'accepted'} title="Accept the proposal ( a )" disabled={off}>{p.decision === 'accepted' ? 'Undo accept' : 'Accept'}</Button>
+              <Button className="btn" data-act="rejectProposal" aria-pressed={p.decision === 'rejected'} title="Reject the proposal ( r )" disabled={off}>{p.decision === 'rejected' ? 'Undo reject' : 'Reject'}</Button>
+            </>
+          )}
+          <Button className="btn" data-act="edit" title="Edit ( e )" disabled={off}>Edit</Button>
+          <Button className="btn" data-act="delete" title="Delete ( x )" disabled={off}>Delete</Button>
+        </div>
+      )}
     </article>
   );
 }

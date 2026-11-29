@@ -1,11 +1,4 @@
-export type Message = { from: 'owner' | 'claude'; text: string };
-
-export type Review = {
-  decision: 'open' | 'accepted' | 'flagged';
-  textHash: string;
-  thread?: Message[];
-  remove?: boolean;
-};
+export type Message = { from: 'owner' | 'agent' | 'claude'; text: string };
 
 export type Op = 'add' | 'update' | 'remove';
 
@@ -30,7 +23,7 @@ export type Item = {
   test?: string | string[];
   status?: string;
   needs?: string[];
-  review?: Review;
+  thread?: Message[];
   proposal?: Proposal;
   behaviors?: Item[];
   guidelines?: Item[];
@@ -63,13 +56,15 @@ export type SpecNode = {
   nodes: SpecNode[];
 };
 
-export type ReviewState = 'accepted' | 'changed' | 'new' | 'flagged' | 'answered';
+export type Filters = { comment: string; status: string; proposal: string; kind: string; q: string };
 
-export type Filters = { review: string; status: string; proposal: string; kind: string; q: string };
-
-export type Tab = 'spec' | 'definitions' | 'diff';
+export type Tab = 'spec' | 'definitions';
 
 export type Pane = 'tree' | 'queue';
+
+export type Fields = { id: string; text: string; title: string; description: string };
+
+export type Form = Fields & { key: string; choice: string | null; idEdited: boolean; error: string };
 
 export type Model = {
   spec: Spec;
@@ -79,8 +74,6 @@ export type Model = {
   definitions: Map<string, string>;
 };
 
-export type Info = { root: string; name: string; title: string; file: string; git: boolean };
+export type Info = { root: string; name: string; title: string; file: string };
 
-export type Side = { text: string; version: string; label: string; detail: string };
-
-export type Revision = { rev: string; label: string; detail: string };
+export type Side = { text: string; version: string };
