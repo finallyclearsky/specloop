@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "spec-cli"
+name = "specloop"
 version = "0.1.0"
 description = "A living spec you and your coding agent maintain together in one JSON file."
 readme = "README.md"
@@ -12,14 +12,14 @@ license-files = ["LICENSE"]
 requires-python = ">=3.9"
 
 [project.urls]
-Homepage = "https://github.com/finallyclearsky/spec"
-Repository = "https://github.com/finallyclearsky/spec"
+Homepage = "https://github.com/finallyclearsky/specloop"
+Repository = "https://github.com/finallyclearsky/specloop"
 
 [project.scripts]
-spec = "spec_cli.cli:main"
+specloop = "specloop_cli.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["spec_cli*"]
+include = ["specloop_cli*"]
 
 [tool.setuptools.package-data]
-spec_cli = ["dist/*", "dist/assets/*"]
+specloop_cli = ["dist/*", "dist/assets/*"]

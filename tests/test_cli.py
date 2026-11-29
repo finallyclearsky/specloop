@@ -10,10 +10,10 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from spec_cli import cli
+from specloop_cli import cli
 
 REPO = Path(__file__).resolve().parent.parent
-SPEC_BIN = str(REPO / "spec")
+SPEC_BIN = str(REPO / "specloop")
 
 
 def run_spec(*args, cwd=None, env=None):
@@ -69,18 +69,18 @@ class TestSpecCLI(unittest.TestCase):
         finally:
             os.close(master)
         self.assertEqual(code, 0)
-        self.assertIn("usage: spec COMMAND", output)
-        self.assertIn("spec ui", output)
+        self.assertIn("usage: specloop COMMAND", output)
+        self.assertIn("specloop ui", output)
 
     def test_version_and_prompt(self):
         res = run_spec("--version", cwd=self.root)
         self.assertEqual(res.returncode, 0)
-        self.assertTrue(res.stdout.startswith("spec "))
+        self.assertTrue(res.stdout.startswith("specloop "))
 
         prompt_res = run_spec("prompt", cwd=self.root)
         self.assertEqual(prompt_res.returncode, 0)
         self.assertIn("docs/spec.json", prompt_res.stdout)
-        self.assertIn("spec propose", prompt_res.stdout)
+        self.assertIn("specloop propose", prompt_res.stdout)
 
     def test_init_creates_spec_once(self):
         res = run_spec("init", cwd=self.root)

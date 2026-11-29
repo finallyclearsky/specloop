@@ -174,7 +174,7 @@ export function App() {
                 />
               </div>
             </header>
-            {!ctl.live && <div className="wrap"><div className="banner bad">The connection to spec is lost. Run `spec ui` in the repository, then reload this page.</div></div>}
+            {!ctl.live && <div className="wrap"><div className="banner bad">The connection to specloop is lost. Run `specloop ui` in the repository, then reload this page.</div></div>}
             {ctl.banner && <div className="wrap"><div className="banner bad">{ctl.banner}</div></div>}
             <main className="wrap">
               <Tabs.Panel className="panel" value="spec"><SpecView ctl={ctl} /></Tabs.Panel>

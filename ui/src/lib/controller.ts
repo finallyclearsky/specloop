@@ -368,7 +368,7 @@ export class Controller {
   private failed(n: SpecNode) {
     this.busy.delete(n.key);
     this.emit();
-    this.toast('Could not save. Check that `spec ui` is still running in the terminal.');
+    this.toast('Could not save. Check that `specloop ui` is still running in the terminal.');
     return false;
   }
 
@@ -437,7 +437,7 @@ export class Controller {
       if (f.choice === null) await this.saveEdit(n, d);
       else await this.saveAdd(n, f.choice, d);
     } catch {
-      f.error = 'Could not save. Check that `spec ui` is still running in the terminal.';
+      f.error = 'Could not save. Check that `specloop ui` is still running in the terminal.';
     }
     this.busy.delete('form');
     this.emit();
@@ -556,7 +556,7 @@ export class Controller {
       this.toast('Write the comment first.');
       return;
     }
-    const sent = await this.change(n, `Sent. The agent reads it at its next spec todo.`, spec => {
+    const sent = await this.change(n, `Sent. The agent reads it at its next specloop todo.`, spec => {
       const item = findItem(spec, n.target);
       item.thread = (item.thread || []).concat({ from: 'owner', text });
     });

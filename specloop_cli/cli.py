@@ -34,39 +34,39 @@ HOSTS = ("127.0.0.1", "localhost")
 FIRST_PORT = 4700
 PORT_SPAN = 200
 
-USAGE = """usage: spec COMMAND ...
-       spec REF
+USAGE = """usage: specloop COMMAND ...
+       specloop REF
 
 Reads and updates docs/spec.json of the repository you are in.
 
-  spec init                   Create an empty docs/spec.json.
-  spec ui [--port N] [--no-open]
+  specloop init                   Create an empty docs/spec.json.
+  specloop ui [--port N] [--no-open]
                               Open the review page in your browser (alias: serve).
-  spec read [REF]             Print the whole spec as an outline, or one group/entry in full.
-  spec todo                   Show what waits: decided proposals, owner comments, defects, needs.
-  spec set REF ...            Update the test, status, or needs of a behavior.
-  spec propose ...            Propose to add, update, or remove a group, entry, or definition.
-  spec withdraw REF           Take back an undecided proposal. A withdrawn p-add removes its entry.
-  spec accept REF ...         Accept undecided proposals for the owner (only when asked in chat).
-  spec reply REF TEXT         Reply to the owner in the thread of a group or entry.
-  spec apply [REF]            Apply decided proposals, or the one at REF.
-  spec diff [FROM [TO]]       Print how the spec changed (HEAD -> working tree by default).
-  spec prompt                 Print ready-to-paste instructions for AGENTS.md / CLAUDE.md.
+  specloop read [REF]             Print the whole spec as an outline, or one group/entry in full.
+  specloop todo                   Show what waits: decided proposals, owner comments, defects, needs.
+  specloop set REF ...            Update the test, status, or needs of a behavior.
+  specloop propose ...            Propose to add, update, or remove a group, entry, or definition.
+  specloop withdraw REF           Take back an undecided proposal. A withdrawn p-add removes its entry.
+  specloop accept REF ...         Accept undecided proposals for the owner (only when asked in chat).
+  specloop reply REF TEXT         Reply to the owner in the thread of a group or entry.
+  specloop apply [REF]            Apply decided proposals, or the one at REF.
+  specloop diff [FROM [TO]]       Print how the spec changed (HEAD -> working tree by default).
+  specloop prompt                 Print ready-to-paste instructions for AGENTS.md / CLAUDE.md.
 
 REF is a group path (engine.layout), an entry path (engine.layout.one-path-per-node),
 or a unique entry id. Principles live under principles, definitions under definitions.
 Link a definition in text as [label](definition-id).
-Run `spec COMMAND --help` for command arguments."""
+Run `specloop COMMAND --help` for command arguments."""
 
 AGENT_PROMPT = """## Spec
 
-`docs/spec.json` is the source of truth for what this project does. Read and update it only with the `spec` CLI — never edit `docs/spec.json` by hand and never run `spec ui` or `spec serve`.
+`docs/spec.json` is the source of truth for what this project does. Read and update it only with the `specloop` CLI — never edit `docs/spec.json` by hand and never run `specloop ui` or `specloop serve`.
 
-- Before changing behavior, run `spec read` to find the relevant groups and entries.
-- Propose additions, updates, or removals with `spec propose`.
-- Run `spec todo` to check owner decisions, comments, open defects, and needs. Reply to comments with `spec reply`, then run `spec apply` and make the code match.
-- When the owner says they edited the spec directly, run `spec diff` and update the code to match.
-- Run `spec accept` only when the owner explicitly asks you to in chat."""
+- Before changing behavior, run `specloop read` to find the relevant groups and entries.
+- Propose additions, updates, or removals with `specloop propose`.
+- Run `specloop todo` to check owner decisions, comments, open defects, and needs. Reply to comments with `specloop reply`, then run `specloop apply` and make the code match.
+- When the owner says they edited the spec directly, run `specloop diff` and update the code to match.
+- Run `specloop accept` only when the owner explicitly asks you to in chat."""
 
 ROOT = None
 SPEC = None
@@ -644,7 +644,7 @@ def init(_):
         sys.exit(f"{target} exists.")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(dump(EMPTY))
-    print(f"Created {target}.\nRun `spec ui` to open the review page, or `spec prompt` for agent instructions.")
+    print(f"Created {target}.\nRun `specloop ui` to open the review page, or `specloop prompt` for agent instructions.")
 
 
 def prompt(_):
@@ -839,7 +839,7 @@ def propose_parser(commands):
 
 
 def parser():
-    root = argparse.ArgumentParser(prog="spec", usage=USAGE)
+    root = argparse.ArgumentParser(prog="specloop", usage=USAGE)
     commands = root.add_subparsers(dest="command", required=True)
     commands.add_parser("read").add_argument("ref", nargs="?")
     commands.choices["read"].set_defaults(run=read)
@@ -881,7 +881,7 @@ def main():
         print(USAGE)
         return
     if args[:1] in (["-V"], ["--version"]):
-        print(f"spec {__version__}")
+        print(f"specloop {__version__}")
         return
     if args[0] not in COMMANDS:
         args = ["read"] + args
@@ -891,6 +891,6 @@ def main():
     if parsed.command not in ("init", "prompt"):
         root = find_root()
         if not root:
-            sys.exit("No docs/spec.json here or in a folder above. Run `spec init`.")
+            sys.exit("No docs/spec.json here or in a folder above. Run `specloop init`.")
         use(root)
     parsed.run(parsed)
