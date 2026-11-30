@@ -1,4 +1,6 @@
+import { PreviewCard } from '@base-ui/react/preview-card';
 import { createContext, useContext, type ReactNode } from 'react';
+import type { Definition } from './types';
 
 const TOKEN = /\[[^\]\n]+\]\([^)\s]+\)|`[^`]*`|\s+|[\p{L}\p{N}_'’-]+|\S/gu;
 const LINK = /^\[([^\]\n]+)\]\(([^)\s]+)\)$/;
@@ -7,31 +9,43 @@ const INLINE_SIMILARITY = 0.5;
 
 type DiffOp = ['=' | '-' | '+', string];
 
-export const Definitions = createContext<Map<string, string>>(new Map());
+export const Definitions = createContext<Map<string, Definition>>(new Map());
 
 function tokens(s?: string | null) {
   return s === undefined || s === null ? [] : String(s).match(TOKEN) || [];
 }
 
-function Token({ t }: { t: string }) {
-  const definitions = useContext(Definitions);
+function DefinitionLink({ id, label }: { id: string; label: string }) {
+  const definition = useContext(Definitions).get(id);
+  const href = `#definitions.${id}`;
+  if (!definition) return <a className="def missing" href={href} data-def={id} title="No such definition">{label}</a>;
+  return (
+    <PreviewCard.Root>
+      <PreviewCard.Trigger className="def" href={href} data-def={id} delay={250} closeDelay={150}>{label}</PreviewCard.Trigger>
+      <PreviewCard.Portal>
+        <PreviewCard.Positioner className="def-positioner" sideOffset={6} collisionPadding={12}>
+          <PreviewCard.Popup className="def-card">
+            <strong className="def-term">{definition.title}</strong>
+            <p className="def-excerpt"><Tokens list={tokens(definition.text)} plain /></p>
+            <a className="def def-more" href={href} data-def={id}>Read more</a>
+          </PreviewCard.Popup>
+        </PreviewCard.Positioner>
+      </PreviewCard.Portal>
+    </PreviewCard.Root>
+  );
+}
+
+function Token({ t, plain }: { t: string; plain?: boolean }) {
   const link = t.match(LINK);
-  if (link) {
-    const text = definitions.get(link[2]);
-    return (
-      <a className={`def${text ? '' : ' missing'}`} href={`#definitions.${link[2]}`} data-def={link[2]} title={text || 'No such definition'}>
-        {link[1]}
-      </a>
-    );
-  }
+  if (link) return plain ? <>{link[1]}</> : <DefinitionLink id={link[2]} label={link[1]} />;
   return t.length > 1 && t.startsWith('`') && t.endsWith('`') ? <code>{t.slice(1, -1)}</code> : <>{t}</>;
 }
 
-function Tokens({ list }: { list: string[] }) {
+function Tokens({ list, plain }: { list: string[]; plain?: boolean }) {
   return (
     <>
       {list.map((t, i) => (
-        <Token key={i} t={t} />
+        <Token key={i} t={t} plain={plain} />
       ))}
     </>
   );

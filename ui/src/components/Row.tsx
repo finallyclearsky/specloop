@@ -117,11 +117,12 @@ function diffClass(n: SpecNode) {
   return d ? ` d-${d.op}${d.rejected ? ' d-rejected' : ''}` : '';
 }
 
-type RowProps = { n: SpecNode; pane: Pane; current: boolean; open: boolean; busy: boolean; cardOn: boolean; filters: Filters };
+type RowProps = { n: SpecNode; pane: Pane; current: boolean; open: boolean; busy: boolean; cardOn: boolean; filters: Filters; readonly: boolean };
 
-export const Row = memo(function Row({ n, pane, current, open, busy, cardOn, filters }: RowProps) {
+export const Row = memo(function Row({ n, pane, current, open, busy, cardOn, filters, readonly }: RowProps) {
   const group = n.type === 'group';
   const tree = pane === 'tree';
+  const edits = tree && !readonly;
   const classes = `row ${n.type}${group && tree && n.depth === 0 ? ' root' : ''}${current ? ' current' : ''}${diffClass(n)}`;
   return (
     <div className={classes} role="treeitem" aria-level={n.depth + 1} aria-expanded={open} data-row={n.key} tabIndex={-1} style={{ '--depth': n.depth } as React.CSSProperties}>
@@ -142,9 +143,9 @@ export const Row = memo(function Row({ n, pane, current, open, busy, cardOn, fil
             <HoverActions n={n} busy={busy} />
           </>
         )}
-        {tree && <AddButton n={n} />}
-        {tree && group && n.item && <button className="more" type="button" data-act="toggleCard" aria-pressed={cardOn} title="Open this group's card: comment, edit or delete">⋯</button>}
-        {tree && <DeleteButton n={n} />}
+        {edits && <AddButton n={n} />}
+        {edits && group && n.item && <button className="more" type="button" data-act="toggleCard" aria-pressed={cardOn} title="Open this group's card: comment, edit or delete">⋯</button>}
+        {edits && <DeleteButton n={n} />}
       </span>
     </div>
   );

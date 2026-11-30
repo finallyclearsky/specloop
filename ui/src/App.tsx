@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { Picker, type PickerItem } from './components/Picker';
 import { SpecView } from './components/SpecView';
 import { Controller, toasts } from './lib/controller';
-import { filtersFor, isWaiting, plural, queueNodes } from './lib/model';
+import { isWaiting, plural, queueNodes } from './lib/model';
 import { Definitions } from './lib/text';
 import type { Tab } from './lib/types';
 
@@ -21,6 +21,8 @@ const SHOW: PickerItem[] = [
   { value: 'owner', label: 'Waiting for agent' },
   { value: 'guideline', label: 'Guidelines' },
 ];
+
+const OWNER_KEYS = ['a', 'r', 'c', 'e', 'x', 'n'];
 
 const KEYS: [string[][], string][] = [
   [[['j'], ['k']], 'Next or previous row'],
@@ -40,13 +42,9 @@ const KEYS: [string[][], string][] = [
   [[['?']], 'Show or hide this list'],
 ];
 
-function waitingIn(tab: Tab) {
+function QueueCount() {
   const m = ctl.model;
-  return m ? queueNodes(m, tab, filtersFor(ctl.filters, tab)).filter(isWaiting).length : 0;
-}
-
-function TabCount({ tab }: { tab: Tab }) {
-  const waiting = waitingIn(tab);
+  const waiting = m ? queueNodes(m, ctl.filters).filter(isWaiting).length : 0;
   return waiting ? <span className="count" title={`${plural(waiting, 'proposal waits', 'proposals wait')} for your decision`}>{waiting}</span> : null;
 }
 
@@ -58,14 +56,14 @@ function Help() {
         <Dialog.Popup className="dialog">
           <Dialog.Title className="dialog-title">Keyboard shortcuts</Dialog.Title>
           <dl className="keys">
-            {KEYS.map(([combos, text]) => (
+            {KEYS.filter(([combos]) => !ctl.readonly || !OWNER_KEYS.includes(combos[0][0])).map(([combos, text]) => (
               <div key={text} className="key-row">
                 <dt>{combos.map((combo, i) => <span key={i}>{i > 0 && ' '}{combo.map(k => <kbd key={k}>{k}</kbd>)}</span>)}</dt>
                 <dd>{text}</dd>
               </div>
             ))}
           </dl>
-          <p className="hint">The arrow keys work like <kbd>h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd>. Click an item in the review queue to work there: <kbd>j</kbd> <kbd>k</kbd> move between its items, and an item moves to the bottom when you decide it or comment on it. In a form or a comment, <kbd>Enter</kbd> saves or sends and <kbd>Shift</kbd> <kbd>Enter</kbd> starts a new line.</p>
+          <p className="hint">The arrow keys work like <kbd>h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd>.{!ctl.readonly && <> In the review queue, <kbd>j</kbd> <kbd>k</kbd> move between its items, and an item moves to the bottom when you decide it or comment on it. In a form or a comment, <kbd>Enter</kbd> saves or sends and <kbd>Shift</kbd> <kbd>Enter</kbd> starts a new line.</>}</p>
           <Dialog.Close className="btn">Close</Dialog.Close>
         </Dialog.Popup>
       </Dialog.Portal>
@@ -127,18 +125,23 @@ export function App() {
               <div className="wrap bar">
                 <h1>{title}</h1>
                 <Tabs.List className="tabs" aria-label="Spec parts">
-                  <Tabs.Tab className="tab" value="spec">Spec<TabCount tab="spec" /></Tabs.Tab>
-                  <Tabs.Tab className="tab" value="definitions">Definitions<TabCount tab="definitions" /></Tabs.Tab>
+                  <Tabs.Tab className="tab" value="spec">Spec</Tabs.Tab>
+                  <Tabs.Tab className="tab" value="definitions">Definitions</Tabs.Tab>
+                  {!ctl.readonly && <Tabs.Tab className="tab" value="queue">Review queue<QueueCount /></Tabs.Tab>}
                 </Tabs.List>
-                <span className={`live${ctl.live ? '' : ' off'}`} title={ctl.live ? 'This page follows docs/spec.json as it changes' : 'Lost the connection to spec'}>{ctl.live ? 'Live' : 'Offline'}</span>
+                {!ctl.readonly && <span className={`live${ctl.live ? '' : ' off'}`} title={ctl.live ? 'This page follows docs/spec.json as it changes' : 'Lost the connection to spec'}>{ctl.live ? 'Live' : 'Offline'}</span>}
                 <div className="tools">
-                  <Button className="btn" title="Expand every group" onClick={() => ctl.expandAll(true)}>Expand all</Button>
-                  <Button className="btn" title="Collapse every group" onClick={() => ctl.expandAll(false)}>Collapse all</Button>
+                  {ctl.tab === 'spec' && (
+                    <>
+                      <Button className="btn" title="Expand every group" onClick={() => ctl.expandAll(true)}>Expand all</Button>
+                      <Button className="btn" title="Collapse every group" onClick={() => ctl.expandAll(false)}>Collapse all</Button>
+                    </>
+                  )}
                   <Button className="btn key" title="Keyboard shortcuts ( ? )" aria-label="Keyboard shortcuts" onClick={() => ctl.setHelp(true)}>?</Button>
                 </div>
               </div>
               <div className="wrap filters">
-                <Picker label="Show" value={ctl.filters.show || ANY} items={ctl.tab === 'definitions' ? SHOW.filter(i => i.value !== 'guideline') : SHOW} onChange={value => ctl.setFilter('show', value === ANY ? '' : value)} />
+                {!ctl.readonly && <Picker label="Show" value={ctl.filters.show || ANY} items={ctl.tab === 'definitions' ? SHOW.filter(i => i.value !== 'guideline') : SHOW} onChange={value => ctl.setFilter('show', value === ANY ? '' : value)} />}
                 <Input
                   id="search"
                   className="search"
@@ -152,17 +155,19 @@ export function App() {
                     if (e.key !== 'Escape') return;
                     e.preventDefault();
                     e.currentTarget.blur();
-                    ctl.pane = 'tree';
-                    if (ctl.current) ctl.setCurrent(ctl.current, true);
+                    ctl.pane = ctl.tab === 'queue' ? 'queue' : 'tree';
+                    if (ctl.pane === 'queue') ctl.setQueue(ctl.queueKey, true);
+                    else if (ctl.current) ctl.setCurrent(ctl.current, true);
                   }}
                 />
               </div>
             </header>
-            {!ctl.live && <div className="wrap"><div className="banner bad">The connection to specloop is lost. Run `specloop ui` in the repository, then reload this page.</div></div>}
+            {!ctl.live && !ctl.readonly && <div className="wrap"><div className="banner bad">The connection to specloop is lost. Run `specloop ui` in the repository, then reload this page.</div></div>}
             {ctl.banner && <div className="wrap"><div className="banner bad">{ctl.banner}</div></div>}
             <main className="wrap">
               <Tabs.Panel className="panel" value="spec"><SpecView ctl={ctl} /></Tabs.Panel>
               <Tabs.Panel className="panel" value="definitions"><SpecView ctl={ctl} /></Tabs.Panel>
+              <Tabs.Panel className="panel" value="queue"><SpecView ctl={ctl} /></Tabs.Panel>
             </main>
           </Tabs.Root>
           <Help />

@@ -26,7 +26,7 @@ function Empty({ title, children }: { title: string; children?: ReactNode }) {
 
 function QueueItem({ ctl, n }: { ctl: Controller; n: SpecNode }) {
   const row = (c: SpecNode, open: boolean) => (
-    <Row n={c} pane="queue" current={open} open={open} busy={ctl.busy.has(c.key)} cardOn={false} filters={ctl.filters} />
+    <Row n={c} pane="queue" current={open} open={open} busy={ctl.busy.has(c.key)} cardOn={false} filters={ctl.filters} readonly={false} />
   );
   if (n.key !== ctl.queueKey) return row(n, false);
   const whole = n.type === 'group' && COVERS[proposalOf(n)!.op];
@@ -47,8 +47,6 @@ function QueueItem({ ctl, n }: { ctl: Controller; n: SpecNode }) {
 export function SpecView({ ctl }: { ctl: Controller }) {
   const m = ctl.model;
   if (!m) return null;
-  const list = queueNodes(m, ctl.tab, ctl.filters);
-  const queue = queueRows(m, ctl.tab, ctl.filters);
   const rows = ctl.visibleRows();
   const paneProps = (name: Pane) => ({
     onFocus: () => {
@@ -67,9 +65,11 @@ export function SpecView({ ctl }: { ctl: Controller }) {
   ) : null;
   let formAt = anchor ? rows.indexOf(anchor) : -1;
   if (formAt >= 0 && adding!.choice === 'after') while (formAt + 1 < rows.length && anchor!.nodes.includes(rows[formAt + 1])) formAt++;
-  let section = 0;
-  return (
-    <>
+  if (ctl.tab === 'queue') {
+    const list = queueNodes(m, ctl.filters);
+    const queue = queueRows(m, ctl.filters);
+    let section = 0;
+    return (
       <section className="queue" aria-labelledby="queueTitle">
         <h2 className="pane-title" id="queueTitle">
           Review queue <span className="count">{list.filter(isWaiting).length} of {list.length} undecided</span>
@@ -86,9 +86,13 @@ export function SpecView({ ctl }: { ctl: Controller }) {
           })}
         </div>
       </section>
+    );
+  }
+  return (
+    <>
       <h2 className="pane-title" id="treeTitle">
         {defs ? 'Definitions' : 'Spec'}
-        <Button className="btn" title={defs ? 'Add a definition at the top' : 'Add a group at the top'} onClick={() => ctl.startAdd(null)}>{defs ? 'Add definition' : 'Add group'}</Button>
+        {!ctl.readonly && <Button className="btn" title={defs ? 'Add a definition at the top' : 'Add a group at the top'} onClick={() => ctl.startAdd(null)}>{defs ? 'Add definition' : 'Add group'}</Button>}
       </h2>
       <div className="tree" id="tree" role="tree" aria-labelledby="treeTitle" {...paneProps('tree')}>
         {formAt < 0 && form}
@@ -98,7 +102,7 @@ export function SpecView({ ctl }: { ctl: Controller }) {
           const open = n.type === 'group' ? ctl.isExpanded(n) : ctl.open.has(n.key);
           return (
             <Fragment key={n.key}>
-              <Row n={n} pane="tree" current={n.key === ctl.current} open={open} busy={ctl.busy.has(n.key)} cardOn={card} filters={ctl.filters} />
+              <Row n={n} pane="tree" current={n.key === ctl.current} open={open} busy={ctl.busy.has(n.key)} cardOn={card} filters={ctl.filters} readonly={ctl.readonly} />
               {card && <Detail ctl={ctl} n={n} pane="tree" />}
               {i === formAt && form}
             </Fragment>

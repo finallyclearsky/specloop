@@ -1,0 +1,402 @@
+{
+  "guidelines": [
+    {
+      "id": "standard-library-only",
+      "text": "The command line tool runs on Python 3.9 or later with the standard library alone. It has no runtime dependencies."
+    },
+    {
+      "id": "built-page-in-repo",
+      "text": "The built [review page](review-page) is committed in `specloop_cli/dist`, so installing needs no Node.js and no build step."
+    },
+    {
+      "id": "one-file",
+      "text": "The [spec](spec) file holds everything the [owner](owner) and the [agent](agent) share: the groups and entries, the [proposals](proposal), the [decisions](decision) and the [threads](thread). There is no database and no other state file."
+    },
+    {
+      "id": "owner-decides",
+      "text": "Only the [owner](owner) decides a [proposal](proposal). The [agent](agent) accepts one only when the owner asks for that in chat."
+    },
+    {
+      "id": "agent-uses-commands",
+      "text": "The [agent](agent) reads and changes the [spec](spec) with the commands. It does not edit the file by hand and does not start the [review page](review-page)."
+    },
+    {
+      "id": "plain-messages",
+      "text": "Every message, label and hint is a short plain sentence that says what happened or what to do next."
+    },
+    {
+      "id": "same-rules-everywhere",
+      "text": "The README, the output of `specloop prompt` and the skill in `skills/specloop` state the same rules for the [agent](agent)."
+    }
+  ],
+  "groups": [
+    {
+      "id": "setup",
+      "title": "Setup",
+      "description": "Creating a spec, and finding the one a command works on.",
+      "behaviors": [
+        {
+          "id": "init-creates-spec",
+          "text": "`specloop init` creates an empty [spec](spec) at `docs/spec.json` in the current folder, and `specloop init FOLDER` in that folder. It fails when the folder does not exist or already has a spec.",
+          "test": [
+            "tests/test_cli.py/test_init_creates_spec_once",
+            "tests/test_cli.py/test_init_in_a_folder_scopes_the_spec_to_it"
+          ]
+        },
+        {
+          "id": "nearest-spec",
+          "text": "Every command except `init` and `prompt` works on the nearest `docs/spec.json`, in the current folder or in a folder above it, and does not look above the top of the git repository. A monorepo can hold one spec for each package.",
+          "test": [
+            "tests/test_cli.py/test_init_in_a_folder_scopes_the_spec_to_it",
+            "tests/test_cli.py/test_spec_above_the_repository_is_not_used"
+          ]
+        },
+        {
+          "id": "no-spec-message",
+          "text": "When no spec is found, the command fails and says to run `specloop init`. When other folders of the repository hold a spec, it also lists them as paths from the current folder.",
+          "test": [
+            "tests/test_cli.py/test_init_in_a_folder_scopes_the_spec_to_it",
+            "tests/test_cli.py/test_spec_above_the_repository_is_not_used"
+          ]
+        }
+      ],
+      "groups": []
+    },
+    {
+      "id": "cli",
+      "title": "Commands",
+      "description": "The `specloop` command line. The agent reads and changes the spec with it.",
+      "behaviors": [
+        {
+          "id": "usage",
+          "text": "`specloop` alone and `specloop --help` print the usage with every command. `specloop --version` prints the version.",
+          "test": [
+            "tests/test_cli.py/test_bare_spec_prints_usage_even_in_pty",
+            "tests/test_cli.py/test_version_and_prompt"
+          ]
+        },
+        {
+          "id": "failed-command",
+          "text": "A command that fails prints one message on standard error, exits with a non-zero code, and leaves the [spec](spec) file unchanged.",
+          "test": ""
+        },
+        {
+          "id": "ref-paths",
+          "text": "A [ref](ref) names a group or an entry by its IDs joined with dots, such as `cli.read-one`. The ID of an entry alone also works when only one entry has it. A project-wide guideline is under `guidelines`, and a definition under `definitions`.",
+          "test": [
+            "tests/test_cli.py/test_proposal_lifecycle_set_reply_and_withdraw",
+            "tests/test_cli.py/test_project_wide_guidelines"
+          ]
+        },
+        {
+          "id": "read-outline",
+          "text": "`specloop read` prints the whole [spec](spec) as an outline of its groups and entries. It marks each one that has a [proposal](proposal), and each one where a comment from the owner waits for an answer.",
+          "test": [
+            "tests/test_cli.py/test_project_wide_guidelines",
+            "tests/test_cli.py/test_proposal_lifecycle_set_reply_and_withdraw",
+            "tests/test_cli.py/test_old_spec_is_converted"
+          ]
+        },
+        {
+          "id": "read-one",
+          "text": "`specloop read REF`, or `specloop REF`, prints one group or entry in full: its text, the definitions it links, its tests with the place of each one in the tree, its [proposal](proposal) and its [thread](thread).",
+          "test": "tests/test_cli.py/test_definition_proposals_and_link_validation"
+        },
+        {
+          "id": "propose-additions",
+          "text": "`specloop propose add` proposes a new group, behavior, guideline or definition, with a reason. The new group or entry is stored in its place in the spec, marked as proposed.",
+          "test": [
+            "tests/test_cli.py/test_proposal_lifecycle_set_reply_and_withdraw",
+            "tests/test_cli.py/test_project_wide_guidelines",
+            "tests/test_cli.py/test_definition_proposals_and_link_validation"
+          ]
+        },
+        {
+          "id": "propose-changes",
+          "text": "`specloop propose update` proposes new values for a group or an entry, and `specloop propose remove` proposes to remove it. The spec keeps the current values until the [proposal](proposal) is applied.",
+          "test": "tests/test_cli.py/test_proposal_lifecycle_set_reply_and_withdraw"
+        },
+        {
+          "id": "revise-or-withdraw",
+          "text": "While a [proposal](proposal) is undecided, `specloop propose update` revises it and `specloop withdraw` takes it back. Withdrawing a proposal to add removes the proposed group or entry.",
+          "test": [
+            "tests/test_cli.py/test_definition_proposals_and_link_validation",
+            "tests/test_cli.py/test_proposal_lifecycle_set_reply_and_withdraw"
+          ]
+        },
+        {
+          "id": "valid-proposals",
+          "text": "A [proposal](proposal) fails when the ID of the new group or entry is taken, when its text links a [definition](definition) that does not exist, or when the group or entry has a decided proposal that is not applied yet.",
+          "test": "tests/test_cli.py/test_definition_proposals_and_link_validation"
+        },
+        {
+          "id": "todo-list",
+          "text": "`specloop todo` lists what waits for the [agent](agent): the decided proposals to apply and the comments from the owner to answer. It also lists the proposals that wait for the [owner](owner), and prints `Nothing waits.` when there is nothing.",
+          "test": [
+            "tests/test_cli.py/test_proposal_lifecycle_set_reply_and_withdraw",
+            "tests/test_cli.py/test_old_spec_is_converted"
+          ]
+        },
+        {
+          "id": "reply-to-owner",
+          "text": "`specloop reply REF TEXT` adds the answer of the [agent](agent) to the [thread](thread) of the group or entry.",
+          "test": [
+            "tests/test_cli.py/test_proposal_lifecycle_set_reply_and_withdraw",
+            "tests/test_cli.py/test_old_spec_is_converted"
+          ]
+        },
+        {
+          "id": "apply-decisions",
+          "text": "`specloop apply` carries out the decided proposals. An accepted addition stays, an accepted update takes effect, and an accepted removal removes the group or entry. A rejected proposal leaves the spec as it was before the proposal. The proposal and the [thread](thread) are cleared.",
+          "test": "tests/test_cli.py/test_proposal_lifecycle_set_reply_and_withdraw"
+        },
+        {
+          "id": "accept-when-asked",
+          "text": "`specloop accept REF ...` marks undecided proposals as accepted, for the [owner](owner). It accepts none of them when one of the refs has no undecided proposal.",
+          "test": "tests/test_cli.py/test_proposal_lifecycle_set_reply_and_withdraw"
+        },
+        {
+          "id": "link-tests",
+          "text": "`specloop set REF --test TEST ...` sets the tests of a [behavior](behavior) at once, without a proposal, and `--test` alone clears them. It fails for anything but a behavior.",
+          "test": "tests/test_cli.py/test_proposal_lifecycle_set_reply_and_withdraw"
+        },
+        {
+          "id": "diff-spec",
+          "text": "`specloop diff FROM TO` prints every group and entry that was added, removed or changed between two versions of the [spec](spec). A version is a git revision, a spec file or a checkout folder. Without arguments it compares the last commit with the working tree.",
+          "test": "tests/test_cli.py/test_diff_two_files"
+        },
+        {
+          "id": "old-format",
+          "text": "A spec file in the older format is read as the current one, and is written in the current format the next time the spec is saved.",
+          "test": [
+            "tests/test_cli.py/test_old_spec_is_converted",
+            "tests/test_cli.py/test_diff_two_files",
+            "tests/test_cli.py/test_http_api_and_static_assets"
+          ]
+        },
+        {
+          "id": "prompt-command",
+          "text": "`specloop prompt` prints the instructions for the [agent](agent) to append to `AGENTS.md` or `CLAUDE.md`. It works in a folder without a spec.",
+          "test": "tests/test_cli.py/test_version_and_prompt"
+        },
+        {
+          "id": "export-page",
+          "text": "`specloop export FILE` writes the [spec](spec) and the definitions as one read-only HTML page with search, by default to `docs/spec.html`. The page leaves out proposals, comments, and groups and entries that are only proposed.",
+          "test": "tests/test_cli.py/test_export_writes_a_read_only_page"
+        }
+      ],
+      "groups": []
+    },
+    {
+      "id": "server",
+      "title": "Local server",
+      "description": "`specloop ui` serves the review page and the spec file to the browser on this computer.",
+      "behaviors": [
+        {
+          "id": "serves-review-page",
+          "text": "`specloop ui` serves the built [review page](review-page) for the [spec](spec) it found, and opens it in the browser. `--no-open` leaves the browser alone, and `--port` picks the port.",
+          "test": "tests/test_cli.py/test_http_api_and_static_assets"
+        },
+        {
+          "id": "port-per-spec",
+          "text": "Each [spec folder](spec-folder) gets its own port, computed from the path of the folder, so a spec keeps its address. Running `specloop ui` again for the same spec opens the running page and starts no second server.",
+          "test": ""
+        },
+        {
+          "id": "local-only",
+          "text": "The server listens on `127.0.0.1` only. It answers 403 to a request for another host, and to a request from the page of another site.",
+          "test": "tests/test_cli.py/test_http_api_and_static_assets"
+        },
+        {
+          "id": "versioned-writes",
+          "text": "The page reads the spec from the server with a version, and writes it back with that version. The server refuses a write that is based on an older version of the file, so a change made in the meantime is never overwritten.",
+          "test": "tests/test_cli.py/test_http_api_and_static_assets"
+        },
+        {
+          "id": "change-events",
+          "text": "The server tells the open page each time the spec file changes on disk.",
+          "test": ""
+        }
+      ],
+      "groups": []
+    },
+    {
+      "id": "page",
+      "title": "Review page",
+      "description": "The browser page where the owner reviews proposals, comments, and edits the spec.",
+      "behaviors": [
+        {
+          "id": "two-tabs",
+          "text": "The page has a Spec tab, a Definitions tab and a Review queue tab. The Review queue tab lists the proposals of both, and shows the number of them that wait for the [owner](owner).",
+          "test": ""
+        },
+        {
+          "id": "follows-file",
+          "text": "The page shows a change to the spec file within about a second, without a reload. It says so when it lost the connection to the server.",
+          "test": ""
+        },
+        {
+          "id": "remembers-view",
+          "text": "After a reload the page restores the tab, the filter, the expanded groups, the open cards and the comments that were not sent yet.",
+          "test": ""
+        },
+        {
+          "id": "tree-rows",
+          "text": "The tree shows each group with its title, its description and the number of entries in it, and each entry with its text. A click expands a group, and opens the card of an entry with its ID, its tests and its [thread](thread).",
+          "test": ""
+        },
+        {
+          "id": "proposal-rows",
+          "text": "A row with a [proposal](proposal) shows what is proposed: to add, to change or to remove. It shows the reason, the [decision](decision) once there is one, and for a change the diff between the current and the proposed text.",
+          "test": ""
+        },
+        {
+          "id": "queue-order",
+          "text": "The [review queue](review-queue) lists every proposal of the tab. The ones that wait for the owner come first, then the decided ones and the ones that wait for a reply of the agent.",
+          "test": ""
+        },
+        {
+          "id": "group-proposal-as-one",
+          "text": "A proposal to add or remove a group is one item of the queue, and shows everything inside the group. A decision on a proposal to add a group also decides every undecided proposal inside it.",
+          "test": ""
+        },
+        {
+          "id": "accept-reject",
+          "text": "Accept and Reject store the [decision](decision) in the file at once, with the text of the comment box as a comment. Choosing the same decision again takes it back.",
+          "test": ""
+        },
+        {
+          "id": "comments",
+          "text": "The owner sends a comment on any group or entry to its [thread](thread), and can delete any comment or the whole thread.",
+          "test": ""
+        },
+        {
+          "id": "direct-edits",
+          "text": "The owner adds, edits and deletes groups and entries in the tree. These changes are written to the file at once, without a [proposal](proposal). The page refuses an ID that is taken, and asks before it deletes a group that is not empty.",
+          "test": ""
+        },
+        {
+          "id": "rename-definition",
+          "text": "Changing the ID of a [definition](definition) changes every link to it.",
+          "test": ""
+        },
+        {
+          "id": "undo",
+          "text": "Every change the owner makes in the page can be undone for six seconds. Undo is refused when the spec changed after that change.",
+          "test": ""
+        },
+        {
+          "id": "no-lost-updates",
+          "text": "The page makes each change on the latest copy of the file, and retries when the file changed in the meantime. A change by the [agent](agent) is never overwritten.",
+          "test": ""
+        },
+        {
+          "id": "definition-links",
+          "text": "Hovering a link to a [definition](definition) opens a popover with the term and a short excerpt, and the popover stays open while the mouse is in it. Its Read more link, and a click on the link itself, open the definition. A link to a definition that does not exist is marked as missing.",
+          "test": ""
+        },
+        {
+          "id": "filter-and-search",
+          "text": "The Show picker and the search box limit the tree, the [review queue](review-queue) and the counts on the tabs to the matching groups and entries. The groups above a match are shown expanded.",
+          "test": ""
+        },
+        {
+          "id": "keyboard",
+          "text": "Every action of the page has a keyboard shortcut, and `?` lists them. The shortcuts do nothing while the owner types in a field.",
+          "test": ""
+        }
+      ],
+      "groups": [],
+      "guidelines": [
+        {
+          "id": "base-ui-components",
+          "text": "The page is built with React and Base UI components."
+        },
+        {
+          "id": "file-is-the-state",
+          "text": "The page keeps no spec of its own. It reads the spec from the file through the server, and writes every change back to the file at once."
+        }
+      ]
+    }
+  ],
+  "definitions": [
+    {
+      "id": "spec",
+      "text": "The file `docs/spec.json` in a folder. It says what the project in that folder does, and holds the proposals and comments on it.",
+      "title": "Spec"
+    },
+    {
+      "id": "owner",
+      "text": "The person who decides what goes in the [spec](spec).",
+      "title": "Owner"
+    },
+    {
+      "id": "agent",
+      "text": "The coding agent that works in the repository. It reads and changes the [spec](spec) only with the `specloop` commands.",
+      "title": "Agent"
+    },
+    {
+      "id": "group",
+      "text": "A titled part of the [spec](spec). It holds behaviors, guidelines and other groups.",
+      "title": "Group"
+    },
+    {
+      "id": "behavior",
+      "text": "One thing the project does, said in a sentence or two, with the tests that prove it. It lives in a [group](group).",
+      "title": "Behavior"
+    },
+    {
+      "id": "guideline",
+      "text": "A rule for how the project is built. It has no test. It holds for its [group](group), or for the whole project when it is in the top-level list.",
+      "title": "Guideline"
+    },
+    {
+      "id": "definition",
+      "text": "A term and what it means. Text anywhere in the [spec](spec) can link to it by its ID.",
+      "title": "Definition"
+    },
+    {
+      "id": "entry",
+      "text": "A [behavior](behavior), a [guideline](guideline) or a [definition](definition).",
+      "title": "Entry"
+    },
+    {
+      "id": "ref",
+      "text": "The name of a [group](group) or an [entry](entry) on the command line: its IDs joined with dots, such as `cli.read.outline`, or the ID of an entry alone when only one entry has it.",
+      "title": "Ref"
+    },
+    {
+      "id": "proposal",
+      "text": "A change to the [spec](spec) that the [agent](agent) asks for: to add, change or remove one [group](group) or [entry](entry). It carries a reason. A group or an entry has at most one.",
+      "title": "Proposal"
+    },
+    {
+      "id": "decision",
+      "text": "The answer of the [owner](owner) to a [proposal](proposal): accepted or rejected.",
+      "title": "Decision"
+    },
+    {
+      "id": "thread",
+      "text": "The comments on one [group](group) or [entry](entry), from the [owner](owner) and the [agent](agent), in the order they were written.",
+      "title": "Thread"
+    },
+    {
+      "id": "review-page",
+      "text": "The page that `specloop ui` serves on this computer. The [owner](owner) reviews and edits the [spec](spec) there.",
+      "title": "Review page"
+    },
+    {
+      "id": "review-queue",
+      "text": "The list at the top of each tab of the [review page](review-page). It holds every [proposal](proposal) of that tab.",
+      "title": "Review queue"
+    },
+    {
+      "id": "spec-folder",
+      "text": "The folder that holds the `docs/spec.json` of a [spec](spec).",
+      "title": "Spec folder"
+    }
+  ],
+  "config": {
+    "title": "specloop"
+  }
+}

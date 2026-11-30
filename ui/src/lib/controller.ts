@@ -1,6 +1,6 @@
 import { Toast } from '@base-ui/react/toast';
 import type { MouseEvent } from 'react';
-import { getInfo, getSpec, putSpec, store, watch } from './api';
+import { embedded, getInfo, getSpec, putSpec, store, watch } from './api';
 import {
   addChoices, buildModel, coveringGroup, fill, filtering, filtersFor, findItem, freeId, idProblem, insertItem, isAgent, kindOf,
   label, matches, missing, named, newItem, plural, proposalOf, proposalsInside, queueNodes, relink, removeItem, subgroups, tabOf, tabRoots,
@@ -33,13 +33,15 @@ export class Controller {
   help = false;
   form: Form | null = null;
   focus: Focus | null = null;
+  readonly = false;
   private rev = 0;
   private listeners = new Set<() => void>();
   private started = false;
 
   constructor() {
     const saved = store.get<Saved>('spec.tree', {});
-    this.tab = saved.tab === 'definitions' ? 'definitions' : 'spec';
+    this.tab = saved.tab === 'definitions' || saved.tab === 'queue' ? saved.tab : 'spec';
+    this.pane = this.tab === 'queue' ? 'queue' : 'tree';
     for (const key of Object.keys(this.filters) as (keyof Filters)[]) this.filters[key] = saved[key] || '';
     this.filters = filtersFor(this.filters, this.tab);
     this.expanded = new Set(saved.expanded || []);
@@ -65,6 +67,17 @@ export class Controller {
   start() {
     if (this.started) return;
     this.started = true;
+    const fixed = embedded();
+    if (fixed) {
+      this.readonly = true;
+      if (this.tab === 'queue') this.tab = 'spec';
+      this.pane = 'tree';
+      this.info = { root: '', name: fixed.title, title: fixed.title, file: '' };
+      this.model = buildModel(fixed.spec);
+      document.title = `${fixed.title} spec`;
+      this.emit();
+      return;
+    }
     getInfo().then(info => {
       this.info = info;
       document.title = `${info.title} spec`;
@@ -79,6 +92,7 @@ export class Controller {
   }
 
   async load() {
+    if (this.readonly) return;
     try {
       const side = await getSpec();
       if (side.version === this.version && this.model) return;
@@ -167,8 +181,8 @@ export class Controller {
     this.filters = filtersFor(this.filters, tab);
     this.filterCollapsed.clear();
     this.form = null;
-    this.queueKey = null;
-    this.current = null;
+    this.pane = tab === 'queue' ? 'queue' : 'tree';
+    if (tab !== 'queue') this.current = null;
     this.saveUi();
     this.emit();
   }
@@ -221,7 +235,7 @@ export class Controller {
 
   moveQueue(delta: number) {
     if (!this.model) return;
-    const list = queueNodes(this.model, this.tab, this.filters);
+    const list = queueNodes(this.model, this.filters);
     if (!list.length) return;
     let i = list.findIndex(n => n.key === this.queueKey);
     i = i < 0 ? 0 : Math.max(0, Math.min(list.length - 1, i + delta));
@@ -602,6 +616,7 @@ export class Controller {
   }
 
   act(name: string, key: string, index = 0) {
+    if (this.readonly && name !== 'toggleCard') return;
     if (name === 'comment') this.comment(key);
     else if (name === 'deleteComment') this.deleteComment(key, index);
     else if (name === 'closeThread') this.closeThread(key);
@@ -688,7 +703,7 @@ export class Controller {
     keys['Shift+ArrowRight'] = keys.L;
     keys['Shift+ArrowLeft'] = keys.H;
     const action = keys[name];
-    if (!action) return;
+    if (!action || (this.readonly && 'arcxne'.includes(name))) return;
     e.preventDefault();
     action();
   }

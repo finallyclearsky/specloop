@@ -2,6 +2,8 @@
 
 A living spec that you and your coding agent maintain together in `docs/spec.json`.
 
+specloop keeps its own spec this way: [read the spec](docs/spec.html).
+
 1. **Agent proposes** additions, updates, and removals via the `specloop` CLI (never edits `docs/spec.json` by hand).
 2. **You review** proposals, leave comments, or edit the spec directly in a local browser page.
 3. **Agent applies** your decisions, replies to comments, and updates code and tests to match.
@@ -65,7 +67,7 @@ Works with any coding agent (Claude Code, Codex, Cursor, Antigravity, etc.).
 
 ## Review page
 
-Two tabs — **Spec** and **Definitions** — each with a **Review queue** above the full tree.
+Three tabs: **Spec**, **Definitions**, and the **Review queue** with every proposal.
 
 - **Review proposals**: accept (`a`), reject (`r`), or comment (`c`). Decisions save immediately for the agent's next `specloop todo`.
 - **Edit directly**: add (`+` / `n`), edit (`e`), or delete (`✕` / `x`) items in the tree. Renaming a definition updates all `[label](definition-id)` links.
@@ -89,6 +91,7 @@ Two tabs — **Spec** and **Definitions** — each with a **Review queue** above
 | `specloop apply [REF]` | Apply decided proposals |
 | `specloop set REF --test ...` | Set a behavior's tests |
 | `specloop diff [FROM [TO]]` | Print spec changes (`HEAD` -> working tree by default) |
+| `specloop export [FILE]` | Write the spec and definitions as one read-only HTML page (default: `docs/spec.html`) |
 | `specloop prompt` | Print `AGENTS.md` / `CLAUDE.md` instructions |
 
 Run `specloop COMMAND --help` for flags and arguments.

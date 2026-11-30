@@ -103,16 +103,17 @@ export function buildModel(spec: Spec): Model {
     all.push(n);
     for (let i = n.children.length - 1; i >= 0; i--) stack.push(n.children[i]);
   }
-  return { spec, roots, byKey, all, definitions: new Map((spec.definitions || []).map(d => [d.id, d.text || ''])) };
+  return { spec, roots, byKey, all, definitions: new Map((spec.definitions || []).map(d => [d.id, { title: d.title || d.id, text: d.text || '' }])) };
 }
 
-export function tabOf(m: Model, n: SpecNode): Tab {
+export function tabOf(m: Model, n: SpecNode): 'spec' | 'definitions' {
   let root = n;
   while (root.parent) root = root.parent;
   return root === m.roots[0] ? 'definitions' : 'spec';
 }
 
 export function tabRoots(m: Model, tab: Tab) {
+  if (tab === 'queue') return [];
   return tab === 'definitions' ? m.roots[0].children : m.roots.slice(1);
 }
 
@@ -173,18 +174,18 @@ function inQueue(n: SpecNode, f: Filters) {
   return n.type === 'group' && COVERS[proposalOf(n)!.op] && n.nodes.some(c => matches(c, f));
 }
 
-export function queueNodes(m: Model, tab: Tab, f: Filters) {
-  const all = m.all.filter(n => proposalOf(n) && !coveringGroup(n) && tabOf(m, n) === tab && inQueue(n, f));
+export function queueNodes(m: Model, f: Filters) {
+  const all = m.all.filter(n => proposalOf(n) && !coveringGroup(n) && inQueue(n, f));
   return [...all.filter(isWaiting), ...all.filter(n => !isWaiting(n))];
 }
 
 type QueueRow = { n?: SpecNode; context?: boolean; divider?: boolean };
 
-export function queueRows(m: Model, tab: Tab, f: Filters) {
+export function queueRows(m: Model, f: Filters) {
   const rows: QueueRow[] = [];
   let shown = new Set<string>();
   let waiting = true;
-  for (const n of queueNodes(m, tab, f)) {
+  for (const n of queueNodes(m, f)) {
     if (waiting && !isWaiting(n)) {
       waiting = false;
       shown = new Set();

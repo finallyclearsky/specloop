@@ -1,5 +1,6 @@
 import argparse
 import hashlib
+import html
 import json
 import mimetypes
 import os
@@ -28,7 +29,7 @@ LISTS = {
 }
 OPS = {"add": "add", "update": "change", "remove": "remove"}
 LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
-COMMANDS = ("read", "todo", "set", "propose", "withdraw", "accept", "reply", "apply", "diff", "ui", "serve", "init", "prompt")
+COMMANDS = ("read", "todo", "set", "propose", "withdraw", "accept", "reply", "apply", "diff", "export", "ui", "serve", "init", "prompt")
 EMPTY = {"guidelines": [], "groups": [], "definitions": []}
 HOSTS = ("127.0.0.1", "localhost")
 FIRST_PORT = 4700
@@ -51,6 +52,7 @@ Reads and updates docs/spec.json of the repository you are in.
   specloop reply REF TEXT         Reply to the owner in the thread of a group or entry.
   specloop apply [REF]            Apply decided proposals, or the one at REF.
   specloop diff [FROM [TO]]       Print how the spec changed (HEAD -> working tree by default).
+  specloop export [FILE]          Write the spec and definitions as one read-only HTML page (default: docs/spec.html).
   specloop prompt                 Print ready-to-paste instructions for AGENTS.md / CLAUDE.md.
 
 REF is a group path (engine.layout), an entry path (engine.layout.one-path-per-node),
@@ -654,6 +656,48 @@ def diff(args):
     print("\n".join(lines) or "No changes.")
 
 
+def published(spec):
+    def keep(items):
+        return [clean(item) for item in items or [] if (item.get("proposal") or {}).get("op") != "add"]
+
+    def clean(item):
+        out = {k: v for k, v in item.items() if k not in ("proposal", "thread")}
+        for name in ("behaviors", "guidelines", "groups"):
+            if name in out:
+                out[name] = keep(out[name])
+        return out
+
+    return {name: keep(spec.get(name)) for name in ("guidelines", "definitions", "groups")}
+
+
+def inline(text):
+    return re.sub(r"</(script)", r"<\\/\1", text, flags=re.IGNORECASE).replace("<!--", "<\\!--")
+
+
+def page(spec, name):
+    try:
+        script = (DIST / "assets" / "spec.js").read_text()
+        style = (DIST / "assets" / "spec.css").read_text().replace("</style", "<\\/style")
+    except OSError:
+        sys.exit("The page is not built. Run npm install and npm run build in ui/.")
+    data = json.dumps({"title": name, "spec": published(spec)}, ensure_ascii=False).replace("<", "\\u003c")
+    return (
+        '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        f"<title>{html.escape(name)} spec</title>\n<style>{style}</style>\n</head>\n<body>\n"
+        f'<div id="root"></div>\n<script type="application/json" id="spec-data">{data}</script>\n'
+        f'<script type="module">{inline(script)}</script>\n</body>\n</html>\n'
+    )
+
+
+def export(args):
+    target = Path(args.file) if args.file else SPEC.with_suffix(".html")
+    if not target.parent.is_dir():
+        sys.exit(f"{target.parent} is not a folder.")
+    target.write_text(page(load(), title()))
+    print(f"Wrote {target}.")
+
+
 def init(args):
     if not Path(args.folder).is_dir():
         sys.exit(f"{args.folder} is not a folder.")
@@ -884,6 +928,9 @@ def parser():
     differ = commands.add_parser("diff", help="print how the spec changed between two revisions, files or checkouts")
     differ.add_argument("sides", nargs="*", metavar="SIDE")
     differ.set_defaults(run=diff)
+    exporter = commands.add_parser("export", help="write the spec and definitions as one read-only HTML page")
+    exporter.add_argument("file", nargs="?", metavar="FILE", help="where to write the page (default: docs/spec.html beside the spec)")
+    exporter.set_defaults(run=export)
     for name in ("ui", "serve"):
         server = commands.add_parser(name, help="serve the review page and open it in the browser")
         server.add_argument("--port", type=int)

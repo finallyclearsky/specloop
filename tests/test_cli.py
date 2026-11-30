@@ -314,6 +314,40 @@ class TestSpecCLI(unittest.TestCase):
         self.assertIn("~ guidelines.p1", res.stdout)
         self.assertIn("+ guidelines.p2", res.stdout)
 
+    def test_export_writes_a_read_only_page(self):
+        run_spec("init", cwd=self.root)
+        self.save_spec({
+            "guidelines": [{"id": "fast", "text": "Stay </script> fast.", "thread": [{"from": "owner", "text": "How fast?"}]}],
+            "definitions": [{"id": "token", "title": "Token", "text": "A bearer string.", "proposal": {"op": "update", "text": "Changed.", "reason": "Why."}}],
+            "groups": [
+                {
+                    "id": "auth",
+                    "title": "Authentication",
+                    "description": "",
+                    "behaviors": [
+                        {"id": "sign-in", "text": "Signs in.", "test": ""},
+                        {"id": "sign-out", "text": "Signs out.", "test": "", "proposal": {"op": "add", "reason": "New."}},
+                    ],
+                    "groups": [],
+                }
+            ],
+            "config": {"title": "Demo"},
+        })
+        res = run_spec("export", cwd=self.root)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        page = (self.root / "docs" / "spec.html").read_text()
+        self.assertIn("<title>Demo spec</title>", page)
+        self.assertNotIn('src="', page.split("</head>")[0])
+        data = json.loads(page.split('id="spec-data">')[1].split("</script>")[0])
+        self.assertEqual(data["title"], "Demo")
+        self.assertEqual(data["spec"]["guidelines"], [{"id": "fast", "text": "Stay </script> fast."}])
+        self.assertEqual(data["spec"]["definitions"], [{"id": "token", "title": "Token", "text": "A bearer string."}])
+        self.assertEqual([b["id"] for b in data["spec"]["groups"][0]["behaviors"]], ["sign-in"])
+
+        named = run_spec("export", "out.html", cwd=self.root)
+        self.assertEqual(named.returncode, 0, named.stderr)
+        self.assertTrue((self.root / "out.html").is_file())
+
     def test_http_api_and_static_assets(self):
         run_spec("init", cwd=self.root)
         cli.use(self.root)

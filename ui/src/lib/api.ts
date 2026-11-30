@@ -1,9 +1,18 @@
-import type { Info, Side } from './types';
+import type { Embedded, Info, Side } from './types';
 
 async function json<T>(path: string): Promise<T> {
   const response = await fetch(path, { cache: 'no-store' });
   if (!response.ok) throw new Error(`${path}: ${response.status}`);
   return response.json();
+}
+
+export function embedded(): Embedded | null {
+  const holder = document.getElementById('spec-data');
+  try {
+    return holder ? JSON.parse(holder.textContent || '') : null;
+  } catch {
+    return null;
+  }
 }
 
 export function getInfo() {

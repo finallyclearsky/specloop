@@ -211,3 +211,9 @@ a.rid:hover { text-decoration: underline; text-underline-offset: 3px; }
 .term { font-weight: 600; margin-right: 0.6em; }
 .link { font: inherit; font-size: 0.8rem; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .link:hover { color: var(--ink); }
+.def-positioner { z-index: 30; outline: none; }
+.def-card { display: grid; gap: 6px; justify-items: start; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgb(0 0 0 / 0.12); padding: 12px 14px; width: max-content; max-width: min(360px, calc(100vw - 24px)); font-size: 0.85rem; line-height: 1.5; font-weight: 400; text-decoration: none; cursor: default; }
+.def-card:focus { outline: none; }
+.def-term { font-weight: 600; }
+.def-excerpt { margin: 0; color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; overflow-wrap: anywhere; }
+a.def-more { font-size: 0.8rem; color: var(--ink); }

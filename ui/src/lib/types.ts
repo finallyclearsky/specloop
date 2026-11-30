@@ -53,7 +53,7 @@ export type SpecNode = {
 
 export type Filters = { show: string; q: string };
 
-export type Tab = 'spec' | 'definitions';
+export type Tab = 'spec' | 'definitions' | 'queue';
 
 export type Pane = 'tree' | 'queue';
 
@@ -66,8 +66,12 @@ export type Model = {
   roots: SpecNode[];
   byKey: Map<string, SpecNode>;
   all: SpecNode[];
-  definitions: Map<string, string>;
+  definitions: Map<string, Definition>;
 };
+
+export type Definition = { title: string; text: string };
+
+export type Embedded = { title: string; spec: Spec };
 
 export type Info = { root: string; name: string; title: string; file: string };
 

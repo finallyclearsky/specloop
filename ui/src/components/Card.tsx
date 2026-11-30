@@ -63,7 +63,7 @@ export function Card({ ctl, n, pane }: { ctl: Controller; n: SpecNode; pane: Pan
         )}
         {scopeText && <Meta name="Scope">{scopeText}</Meta>}
       </dl>
-      {thread.length > 0 && (
+      {!ctl.readonly && thread.length > 0 && (
         <div className="thread">
           {thread.map((m, i) => (
             <div key={i} className="msg">
@@ -78,7 +78,7 @@ export function Card({ ctl, n, pane }: { ctl: Controller; n: SpecNode; pane: Pan
         </div>
       )}
       {ed && <ItemForm ctl={ctl} form={ed} n={n} />}
-      {!ed && (
+      {!ed && !ctl.readonly && (
         <div className="comment">
           <textarea
             value={note}
@@ -103,7 +103,7 @@ export function Card({ ctl, n, pane }: { ctl: Controller; n: SpecNode; pane: Pan
           <Button className="btn" data-act="comment" title="Send the comment to the agent ( Enter )" disabled={off || !note.trim()}>Send</Button>
         </div>
       )}
-      {!ed && (
+      {!ed && !ctl.readonly && (
         <div className="actions">
           {!covered && p && (
             <>
