@@ -106,9 +106,15 @@ class TestSpecCLI(unittest.TestCase):
 
         outside = run_spec("read", cwd=self.root)
         self.assertNotEqual(outside.returncode, 0)
+        self.assertIn("Specs in this repository: packages/foo.", outside.stderr)
 
-        other = self.root / "packages" / "bar"
-        other.mkdir()
+        sibling = self.root / "packages" / "bar"
+        sibling.mkdir()
+        beside = run_spec("read", cwd=sibling)
+        self.assertNotEqual(beside.returncode, 0)
+        self.assertIn("Specs in this repository: ../foo.", beside.stderr)
+
+        other = sibling
         here = run_spec("init", cwd=other)
         self.assertEqual(here.returncode, 0)
         self.assertTrue((other / "docs" / "spec.json").is_file())

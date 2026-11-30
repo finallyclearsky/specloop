@@ -53,6 +53,7 @@ Works with any coding agent (Claude Code, Codex, Cursor, Antigravity, etc.).
 
 `docs/spec.json` is the source of truth for what this project does. Read and update it only with the `specloop` CLI — never edit `docs/spec.json` by hand and never run `specloop ui` or `specloop serve`.
 
+- Run `specloop` from the folder you are changing: it uses the nearest `docs/spec.json` at or above that folder, inside the repository.
 - Before changing behavior, run `specloop read` to find the relevant groups and entries.
 - Propose additions, updates, or removals with `specloop propose`.
 - Run `specloop todo` to check owner decisions and comments. Reply to comments with `specloop reply`, then run `specloop apply` and make the code match.

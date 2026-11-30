@@ -62,6 +62,7 @@ AGENT_PROMPT = """## Spec
 
 `docs/spec.json` is the source of truth for what this project does. Read and update it only with the `specloop` CLI — never edit `docs/spec.json` by hand and never run `specloop ui` or `specloop serve`.
 
+- Run `specloop` from the folder you are changing: it uses the nearest `docs/spec.json` at or above that folder, inside the repository.
 - Before changing behavior, run `specloop read` to find the relevant groups and entries.
 - Propose additions, updates, or removals with `specloop propose`.
 - Run `specloop todo` to check owner decisions and comments. Reply to comments with `specloop reply`, then run `specloop apply` and make the code match.
@@ -96,6 +97,17 @@ def find_root():
         if folder == top:
             return None
     return None
+
+
+def missing_spec():
+    message = f"No {RELATIVE.as_posix()} here or in a folder above in this repository."
+    here = Path.cwd().resolve()
+    top = top_of(here)
+    found = git("ls-files", "-co", "--exclude-standard", "--", f"*/{RELATIVE.as_posix()}", cwd=top, check=False) if top else None
+    folders = [os.path.relpath(top.resolve() / Path(line).parent.parent, here) for line in (found or "").splitlines()]
+    if not folders:
+        return f"{message} Run `specloop init`."
+    return f"{message}\nSpecs in this repository: {', '.join(folders)}.\nRun specloop from inside one of those folders, or run `specloop init` to create a spec here."
 
 
 def use(root):
@@ -901,6 +913,6 @@ def main():
     if parsed.command not in ("init", "prompt"):
         root = find_root()
         if not root:
-            sys.exit("No docs/spec.json here or in a folder above in this repository. Run `specloop init`.")
+            sys.exit(missing_spec())
         use(root)
     parsed.run(parsed)

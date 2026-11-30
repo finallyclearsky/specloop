@@ -5,10 +5,11 @@ description: Maintain a living project specification in docs/spec.json using the
 
 # Using `specloop`
 
-`docs/spec.json` is the shared source of truth for what a repository does. The owner reviews and edits it in a browser; you read and propose changes strictly through the `specloop` CLI.
+`docs/spec.json` is the shared source of truth for what a repository, or one folder of a monorepo, does. The owner reviews and edits it in a browser; you read and propose changes strictly through the `specloop` CLI.
 
 ## Rules
 
+- **Run `specloop` from the folder you are changing.** It uses the nearest `docs/spec.json` at or above that folder, inside the repository. A monorepo can hold one spec per package.
 - **Never edit `docs/spec.json` by hand.** Always use `specloop` commands so structure, IDs, and links stay valid.
 - **Never run `specloop ui` or `specloop serve`.** Those start a local web server and open a browser tab for the human owner.
 - **Never run `specloop accept`** unless the owner explicitly asks you to accept specific proposals in chat.
@@ -43,13 +44,15 @@ Reference defined terms in any entry or group text with `[label](definition-id)`
 
 ## Bootstrapping in a New Project
 
-If `docs/spec.json` does not exist yet in the repository, run at the repository root:
+If `specloop` reports no spec and lists specs in other folders, run it from the folder that covers your change.
+
+If it lists none, do not create a spec on your own: ask the owner where it belongs. Then run, in that folder:
 
 ```sh
 specloop init
 ```
 
-`specloop init` creates the spec in the current folder. To scope a spec to one folder of a monorepo, run `specloop init <folder>` instead.
+`specloop init` creates the spec in the current folder; `specloop init <folder>` creates it in another one.
 
 If `specloop` is not installed yet, ask the user or install it via:
 
