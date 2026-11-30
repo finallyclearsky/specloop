@@ -1,4 +1,4 @@
-export type Message = { from: 'owner' | 'agent' | 'claude'; text: string };
+export type Message = { from: 'owner' | 'agent'; text: string };
 
 export type Op = 'add' | 'update' | 'remove';
 
@@ -10,9 +10,6 @@ export type Proposal = {
   title?: string;
   description?: string;
   test?: string | string[];
-  kind?: string;
-  id?: string;
-  needs?: string[];
 };
 
 export type Item = {
@@ -21,8 +18,6 @@ export type Item = {
   title?: string;
   description?: string;
   test?: string | string[];
-  status?: string;
-  needs?: string[];
   thread?: Message[];
   proposal?: Proposal;
   behaviors?: Item[];
@@ -31,13 +26,13 @@ export type Item = {
 };
 
 export type Spec = {
-  principles?: Item[];
+  guidelines?: Item[];
   definitions?: Item[];
   groups?: Item[];
   config?: { title?: string; testFolders?: Record<string, string> };
 };
 
-export type Kind = 'group' | 'behavior' | 'guideline' | 'definition' | 'principle';
+export type Kind = 'group' | 'behavior' | 'guideline' | 'definition';
 
 export type Target = { kind: Kind; path?: string[]; id?: string };
 
@@ -56,7 +51,7 @@ export type SpecNode = {
   nodes: SpecNode[];
 };
 
-export type Filters = { comment: string; status: string; proposal: string; kind: string; q: string };
+export type Filters = { show: string; q: string };
 
 export type Tab = 'spec' | 'definitions';
 

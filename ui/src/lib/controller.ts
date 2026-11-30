@@ -2,8 +2,8 @@ import { Toast } from '@base-ui/react/toast';
 import type { MouseEvent } from 'react';
 import { getInfo, getSpec, putSpec, store, watch } from './api';
 import {
-  addChoices, buildModel, coveringGroup, fill, filtering, findItem, freeId, idProblem, insertItem, isAgent, kindOf,
-  label, matches, missing, named, newItem, plural, proposalOf, proposalsInside, queueNodes, relink, removeItem, subgroups, tabOf, tabRoots, upgrade,
+  addChoices, buildModel, coveringGroup, fill, filtering, filtersFor, findItem, freeId, idProblem, insertItem, isAgent, kindOf,
+  label, matches, missing, named, newItem, plural, proposalOf, proposalsInside, queueNodes, relink, removeItem, subgroups, tabOf, tabRoots,
 } from './model';
 import type { Fields, Filters, Form, Info, Model, Pane, Spec, SpecNode, Tab } from './types';
 
@@ -19,7 +19,7 @@ export class Controller {
   banner = '';
   live = true;
   tab: Tab = 'spec';
-  filters: Filters = { comment: '', status: '', proposal: '', kind: '', q: '' };
+  filters: Filters = { show: '', q: '' };
   expanded = new Set<string>();
   open = new Set<string>();
   filterCollapsed = new Set<string>();
@@ -41,7 +41,7 @@ export class Controller {
     const saved = store.get<Saved>('spec.tree', {});
     this.tab = saved.tab === 'definitions' ? 'definitions' : 'spec';
     for (const key of Object.keys(this.filters) as (keyof Filters)[]) this.filters[key] = saved[key] || '';
-    if (this.filters.comment === 'claude') this.filters.comment = 'agent';
+    this.filters = filtersFor(this.filters, this.tab);
     this.expanded = new Set(saved.expanded || []);
     this.open = new Set(saved.open || []);
     this.current = saved.current || null;
@@ -164,6 +164,8 @@ export class Controller {
   setTab(tab: Tab) {
     if (tab === this.tab) return;
     this.tab = tab;
+    this.filters = filtersFor(this.filters, tab);
+    this.filterCollapsed.clear();
     this.form = null;
     this.queueKey = null;
     this.current = null;
@@ -180,6 +182,7 @@ export class Controller {
     const n = this.node(key);
     if (!n) return;
     this.tab = tabOf(this.model!, n);
+    this.filters = filtersFor(this.filters, this.tab);
     for (let g = n.parent; g; g = g.parent) this.setExpanded(g, true);
     if (n.type === 'entry') this.open.add(key);
     this.pane = 'tree';
@@ -218,7 +221,7 @@ export class Controller {
 
   moveQueue(delta: number) {
     if (!this.model) return;
-    const list = queueNodes(this.model, this.tab);
+    const list = queueNodes(this.model, this.tab, this.filters);
     if (!list.length) return;
     let i = list.findIndex(n => n.key === this.queueKey);
     i = i < 0 ? 0 : Math.max(0, Math.min(list.length - 1, i + delta));
@@ -327,7 +330,7 @@ export class Controller {
   private async edit(change: (spec: Spec) => void) {
     for (let attempt = 0; attempt < 3; attempt++) {
       const side = await getSpec();
-      const spec = upgrade(JSON.parse(side.text) as Spec);
+      const spec = JSON.parse(side.text) as Spec;
       change(spec);
       if (await putSpec(JSON.stringify(spec, null, 2) + '\n', side.version)) return side.text;
     }
@@ -385,7 +388,7 @@ export class Controller {
   startAdd(key: string | null) {
     if (!this.model) return;
     const row = this.node(key);
-    const n = row || this.node(this.tab === 'definitions' ? 'g:definitions' : 'g:principles')!;
+    const n = row || this.node(this.tab === 'definitions' ? 'g:definitions' : 'g:guidelines')!;
     const choice = !row && this.tab === 'spec' ? 'after' : addChoices(n)[0].value;
     this.form = { key: n.key, choice, id: '', idEdited: false, text: '', title: '', description: '', error: '' };
     this.pane = 'tree';

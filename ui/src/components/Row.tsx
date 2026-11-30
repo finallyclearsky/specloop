@@ -1,18 +1,12 @@
 import { Tooltip } from '@base-ui/react/tooltip';
 import { memo } from 'react';
-import {
-  COVERS, OP_VERB, diffOf, isAgent, isDecision, lastFrom, noun, plural, proposalOf, tally,
-} from '../lib/model';
+import { COVERS, OP_LABEL, OP_VERB, diffOf, isAgent, lastFrom, noun, plural, proposalOf, tally } from '../lib/model';
 import { DiffText, Rich } from '../lib/text';
 import type { Filters, Pane, SpecNode } from '../lib/types';
 
 const THREAD = {
   owner: ['Sent', 'c-sent', 'You commented. Waiting for the agent.'],
   agent: ['Replied', 'c-replied', 'Agent replied to your comment'],
-};
-const STATUS: Record<string, [string, string, string]> = {
-  'open defect': ['Defect', 'c-defect', 'Open defect: the code does not do this yet'],
-  'not checked': ['Unchecked', 'c-unchecked', 'Not checked against the code yet'],
 };
 const MARK = { accepted: [' ✓', 'You accepted this proposal. It waits to be applied.'], rejected: [' ✕', 'You rejected this proposal. It waits to be cleared.'] };
 
@@ -39,17 +33,16 @@ function ProposalChip({ n }: { n: SpecNode }) {
   const p = proposalOf(n)!;
   const mark = p.decision ? MARK[p.decision] : null;
   const tip = mark ? mark[1] : `Proposal to ${OP_VERB[p.op]} this ${noun(n)}${n.type === 'group' && COVERS[p.op] ? ' with everything in it' : ''}. Not decided yet.`;
-  return <Chip text={`p-${p.op}${mark ? mark[0] : ''}`} cls={`p-${p.op}${p.decision ? ' p-' + p.decision : ''}`} tip={tip} />;
+  return <Chip text={`${OP_LABEL[p.op]}${mark ? mark[0] : ''}`} cls={`p-${p.op}${p.decision ? ' p-' + p.decision : ''}`} tip={tip} />;
 }
 
 function GroupChips({ g, filters }: { g: SpecNode; filters: Filters }) {
   const t = tally(g.nodes, filters);
   return (
     <>
-      {t.undecided > 0 && <Chip text={`${t.undecided} p-`} cls="p-update" tip={`${plural(t.undecided, 'proposal waits', 'proposals wait')} for your decision in this group`} />}
+      {t.undecided > 0 && <Chip text={plural(t.undecided, 'proposal', 'proposals')} cls="p-update" tip={`${plural(t.undecided, 'proposal waits', 'proposals wait')} for your decision in this group`} />}
       {t.replied > 0 && <Chip text={`${t.replied} replied`} cls="c-replied" tip={`Agent replied to ${plural(t.replied, 'comment', 'comments')} in this group`} />}
       {t.sent > 0 && <Chip text={`${t.sent} sent`} cls="c-sent" tip={`${plural(t.sent, 'comment waits', 'comments wait')} for the agent in this group`} />}
-      {t.defect > 0 && <Chip text={`${t.defect} ${t.defect === 1 ? 'defect' : 'defects'}`} cls="c-defect" tip={`${plural(t.defect, 'entry is an open defect', 'entries are open defects')}: the code does not do this yet`} />}
     </>
   );
 }
@@ -61,7 +54,7 @@ function DeleteButton({ n }: { n: SpecNode }) {
 }
 
 function AddButton({ n }: { n: SpecNode }) {
-  const tip = n.type === 'entry' ? `Add a ${n.kind} after this one` : n.item ? 'Add an entry or a group in this group, or a group after it' : 'Add a principle, or a group at the top';
+  const tip = n.type === 'entry' ? `Add a ${n.kind} after this one` : n.item ? 'Add an entry or a group in this group, or a group after it' : 'Add a guideline, or a group at the top';
   return <button className="more" type="button" data-act="add" title={`${tip} ( n )`} aria-label={tip}>+</button>;
 }
 
@@ -110,34 +103,10 @@ function EntryBody({ n }: { n: SpecNode }) {
 }
 
 function EntryChips({ n, busy }: { n: SpecNode; busy: boolean }) {
-  const e = n.item!;
-  const needs = e.needs || [];
-  const shown = needs.filter(x => x !== 'write the test');
-  const decision = shown.some(isDecision);
-  const kind = n.kind === 'guideline' ? <Chip text="Guideline" cls="c-kind" tip="A guideline: a rule for how the code is built, with no test of its own" /> : null;
-  if (diffOf(n)) {
-    return (
-      <>
-        <ThreadChip n={n} />
-        {kind}
-        <HoverActions n={n} busy={busy} />
-      </>
-    );
-  }
-  const status = e.status ? STATUS[e.status] : null;
   return (
     <>
       <ThreadChip n={n} />
-      {status && <Chip text={status[0]} cls={status[1]} tip={status[2]} />}
-      {kind}
-      {n.kind === 'behavior' && needs.includes('write the test') && <Chip text="No test" cls="c-test" tip="The test for this entry is not written yet" />}
-      {shown.length > 0 && (
-        <Chip
-          text={decision ? 'Decision' : plural(shown.length, 'need', 'needs')}
-          cls={decision ? 'c-decision' : 'c-test'}
-          tip={(decision ? 'Waits for your decision.\n' : 'Work this entry still needs:\n') + shown.join('\n')}
-        />
-      )}
+      {n.kind === 'guideline' && n.parent!.item && <Chip text="Guideline" cls="c-kind" tip="A guideline: a rule for how the code is built, with no test of its own" />}
       <HoverActions n={n} busy={busy} />
     </>
   );

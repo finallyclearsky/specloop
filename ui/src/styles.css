@@ -115,10 +115,7 @@ main.wrap { flex: 1; padding-bottom: 96px; }
 .chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 10px; align-items: center; }
 .chip { display: inline-block; font-size: 0.75rem; line-height: 1.25rem; white-space: nowrap; color: var(--muted); cursor: help; }
 .text .chip { margin-right: 8px; font-family: var(--font-mono); font-size: 0.7rem; padding: 0 6px; border-radius: 4px; }
-.c-unchecked { color: var(--info); }
-.c-test { color: var(--warn); }
 .c-replied { color: var(--ink); font-weight: 500; }
-.c-defect, .c-decision { color: var(--bad); }
 .chip.p-update { background: var(--info-bg); color: var(--info); }
 .chip.p-remove { background: var(--bad-bg); color: var(--bad); }
 .chip.p-add { background: var(--ok-bg); color: var(--ok); }
@@ -161,8 +158,6 @@ a.rid:hover { text-decoration: underline; text-underline-offset: 3px; }
 .meta div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
 .meta dt { color: var(--muted); }
 .meta dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.need { display: block; color: var(--warn); overflow-wrap: anywhere; }
-.need.dec { color: var(--bad); }
 .thread { display: grid; gap: 10px; justify-items: start; border-left: 1px solid var(--line); padding-left: 14px; }
 .msg { font-size: 0.9rem; }
 .msg .who { display: flex; gap: 10px; align-items: baseline; font-size: 0.8rem; color: var(--muted); }

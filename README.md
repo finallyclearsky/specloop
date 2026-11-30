@@ -55,7 +55,7 @@ Works with any coding agent (Claude Code, Codex, Cursor, Antigravity, etc.).
 
 - Before changing behavior, run `specloop read` to find the relevant groups and entries.
 - Propose additions, updates, or removals with `specloop propose`.
-- Run `specloop todo` to check owner decisions, comments, open defects, and needs. Reply to comments with `specloop reply`, then run `specloop apply` and make the code match.
+- Run `specloop todo` to check owner decisions and comments. Reply to comments with `specloop reply`, then run `specloop apply` and make the code match.
 - When the owner says they edited the spec directly, run `specloop diff` and update the code to match.
 - Run `specloop accept` only when the owner explicitly asks you to in chat.
 ```
@@ -80,13 +80,13 @@ Two tabs — **Spec** and **Definitions** — each with a **Review queue** above
 | `specloop init [FOLDER]` | Create `docs/spec.json` in `FOLDER` (default: the current directory) |
 | `specloop ui [--port N] [--no-open]` | Serve and open the review page (alias: `serve`) |
 | `specloop read [REF]` | Print the outline, or one group/entry in full (shortcut: `specloop REF`) |
-| `specloop todo` | List decided proposals, owner comments, open defects, and needs |
+| `specloop todo` | List decided proposals, owner comments, and undecided proposals |
 | `specloop propose add\|update\|remove ...` | Propose a change to a group, entry, or definition |
 | `specloop withdraw REF` | Withdraw an undecided proposal |
 | `specloop accept REF ...` | Accept undecided proposals when asked by the owner in chat |
 | `specloop reply REF TEXT` | Reply to an owner comment thread |
 | `specloop apply [REF]` | Apply decided proposals |
-| `specloop set REF ...` | Update a behavior's test, status, or needs |
+| `specloop set REF --test ...` | Set a behavior's tests |
 | `specloop diff [FROM [TO]]` | Print spec changes (`HEAD` -> working tree by default) |
 | `specloop prompt` | Print `AGENTS.md` / `CLAUDE.md` instructions |
 
@@ -95,9 +95,9 @@ Run `specloop COMMAND --help` for flags and arguments.
 ## File format
 
 `docs/spec.json` holds:
-- `principles` — project-wide rules
+- `guidelines` — project-wide rules
 - `definitions` — shared terms linked from text as `[label](definition-id)`
-- `groups` — nested groups containing `behaviors` (with `test`, `status`, `needs`) and `guidelines`
+- `groups` — nested groups containing `behaviors` (with `test`) and `guidelines`
 - `config` *(optional)* — page title and test directory mappings:
 
 ```json

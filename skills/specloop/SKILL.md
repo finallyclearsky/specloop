@@ -15,16 +15,16 @@ description: Maintain a living project specification in docs/spec.json using the
 
 ## Core Workflow
 
-1. **Orient first**: Run `specloop read` for the full outline, or `specloop read <ref>` to inspect a specific group, behavior, guideline, principle, or definition (along with its linked definitions, tests, proposal, thread, and siblings).
+1. **Orient first**: Run `specloop read` for the full outline, or `specloop read <ref>` to inspect a specific group, behavior, guideline, or definition (along with its linked definitions, tests, proposal, thread, and siblings).
 2. **Check what is waiting**: Run `specloop todo` to see:
    - proposals the owner accepted or rejected (`Apply: the owner decided`)
    - comments waiting for your answer (`Answer: the owner commented`)
-   - open defects and behaviors that still need work or tests
+   - your proposals that wait for the owner (`Waiting for the owner`)
 3. **Propose before or alongside behavior changes**:
    - Add a group: `specloop propose add . <id> --title "..." --description "..." --reason "..."` (or pass a parent group ref instead of `.`)
-   - Add a behavior: `specloop propose add <group> <id> --text "..." --reason "..." [--test path/to/test_file/test_name] [--status current|not checked|open defect]`
+   - Add a behavior: `specloop propose add <group> <id> --text "..." --reason "..." [--test path/to/test_file/test_name]`
    - Add a guideline: `specloop propose add <group> <id> --guideline --text "..." --reason "..."`
-   - Add a principle: `specloop propose add principles <id> --text "..." --reason "..."`
+   - Add a project-wide guideline: `specloop propose add . <id> --guideline --text "..." --reason "..."`
    - Add a definition: `specloop propose add definitions <id> --title "Term" --text "What it means" --reason "..."`
    - Update an entry or group: `specloop propose update <ref> [--text "..."] [--title "..."] [--description "..."] [--test ...] --reason "..."`
    - Remove an entry or group: `specloop propose remove <ref> --reason "..."`
@@ -32,8 +32,8 @@ description: Maintain a living project specification in docs/spec.json using the
 4. **Respond to owner review**:
    - Answer owner comments with `specloop reply <ref> "Your answer"`
    - Apply decided proposals with `specloop apply` (or `specloop apply <ref>`)
-   - Make the code and tests match what was accepted, then update test/status/needs with:
-     `specloop set <ref> --test path/to/file/test_name --status current --needs`
+   - Make the code and tests match what was accepted, then link the tests with:
+     `specloop set <ref> --test path/to/file/test_name`
 5. **Sync direct owner edits**:
    - The owner can also edit `docs/spec.json` directly in the browser without creating a proposal. When the owner tells you they edited the spec, run `specloop diff` to see what changed and update the code to match.
 

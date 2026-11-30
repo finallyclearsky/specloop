@@ -23,13 +23,13 @@ DIST = HOME / "dist"
 RELATIVE = Path("docs") / "spec.json"
 KINDS = ("behavior", "guideline")
 LISTS = {
+    "guideline": ("guidelines", "Guidelines", "Rules that hold across the whole project."),
     "definition": ("definitions", "Definitions", "Terms that entries link to as [label](definition-id)."),
-    "principle": ("principles", "Principles", "Rules that hold across the whole project."),
 }
+OPS = {"add": "add", "update": "change", "remove": "remove"}
 LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
-STATUSES = ("current", "open defect", "not checked")
 COMMANDS = ("read", "todo", "set", "propose", "withdraw", "accept", "reply", "apply", "diff", "ui", "serve", "init", "prompt")
-EMPTY = {"principles": [], "groups": [], "definitions": []}
+EMPTY = {"guidelines": [], "groups": [], "definitions": []}
 HOSTS = ("127.0.0.1", "localhost")
 FIRST_PORT = 4700
 PORT_SPAN = 200
@@ -43,10 +43,10 @@ Reads and updates docs/spec.json of the repository you are in.
   specloop ui [--port N] [--no-open]
                               Open the review page in your browser (alias: serve).
   specloop read [REF]             Print the whole spec as an outline, or one group/entry in full.
-  specloop todo                   Show what waits: decided proposals, owner comments, defects, needs.
-  specloop set REF ...            Update the test, status, or needs of a behavior.
+  specloop todo                   Show what waits: decided proposals, owner comments, undecided proposals.
+  specloop set REF --test ...     Set the tests of a behavior.
   specloop propose ...            Propose to add, update, or remove a group, entry, or definition.
-  specloop withdraw REF           Take back an undecided proposal. A withdrawn p-add removes its entry.
+  specloop withdraw REF           Take back an undecided proposal. Withdrawing a proposal to add removes the entry.
   specloop accept REF ...         Accept undecided proposals for the owner (only when asked in chat).
   specloop reply REF TEXT         Reply to the owner in the thread of a group or entry.
   specloop apply [REF]            Apply decided proposals, or the one at REF.
@@ -54,7 +54,7 @@ Reads and updates docs/spec.json of the repository you are in.
   specloop prompt                 Print ready-to-paste instructions for AGENTS.md / CLAUDE.md.
 
 REF is a group path (engine.layout), an entry path (engine.layout.one-path-per-node),
-or a unique entry id. Principles live under principles, definitions under definitions.
+or a unique entry id. Project-wide guidelines live under guidelines, definitions under definitions.
 Link a definition in text as [label](definition-id).
 Run `specloop COMMAND --help` for command arguments."""
 
@@ -64,7 +64,7 @@ AGENT_PROMPT = """## Spec
 
 - Before changing behavior, run `specloop read` to find the relevant groups and entries.
 - Propose additions, updates, or removals with `specloop propose`.
-- Run `specloop todo` to check owner decisions, comments, open defects, and needs. Reply to comments with `specloop reply`, then run `specloop apply` and make the code match.
+- Run `specloop todo` to check owner decisions and comments. Reply to comments with `specloop reply`, then run `specloop apply` and make the code match.
 - When the owner says they edited the spec directly, run `specloop diff` and update the code to match.
 - Run `specloop accept` only when the owner explicitly asks you to in chat."""
 
@@ -105,10 +105,20 @@ def use(root):
 
 
 def upgrade(spec):
+    if "principles" in spec:
+        old = spec.pop("principles") or []
+        spec = {"guidelines": old + (spec.pop("guidelines", None) or []), **spec}
     for node in nodes(spec):
-        review = node["item"].pop("review", None)
+        item = node["item"]
+        review = item.pop("review", None)
         if review and review.get("thread"):
-            node["item"].setdefault("thread", review["thread"])
+            item.setdefault("thread", review["thread"])
+        item.pop("status", None)
+        item.pop("needs", None)
+        (item.get("proposal") or {}).pop("needs", None)
+        for message in item.get("thread") or []:
+            if message.get("from") == "claude":
+                message["from"] = "agent"
     return spec
 
 
@@ -169,9 +179,14 @@ def last_from(node):
     return thread[-1]["from"] if thread else None
 
 
+def proposal_state(proposal):
+    decision = proposal.get("decision")
+    return OPS[proposal["op"]] + (f", {decision}" if decision else "")
+
+
 def proposal_label(proposal):
     decision = proposal.get("decision")
-    return f"p-{proposal['op']}" + (f" {decision}" if decision else "")
+    return (f"{decision} " if decision else "") + f"proposal to {OPS[proposal['op']]}"
 
 
 def labels(node):
@@ -182,14 +197,11 @@ def labels(node):
         out.append(proposal_label(proposal))
     if last_from(node) == "owner":
         out.append("the owner commented")
-    if item.get("status", "current") != "current":
-        out.append(item["status"])
-    out += [f"needs: {need}" for need in item.get("needs", [])]
     return "".join(f" [{label}]" for label in out)
 
 
 def entry_line(node):
-    kind = " (guideline)" if node["kind"] == "guideline" else ""
+    kind = " (guideline)" if node["kind"] == "guideline" and node["group"] else ""
     return f"- {node['item']['id']}{kind}: {node['item']['text']}{labels(node)}"
 
 
@@ -243,7 +255,7 @@ def locate(spec, test):
 
 
 def proposal_lines(proposal):
-    lines = [f"Proposal: {proposal_label(proposal)}"]
+    lines = [f"Proposal: {proposal_state(proposal)}"]
     for field in ("text", "title", "description", "test", "reason"):
         if field in proposal:
             value = ", ".join(tests_of(proposal[field])) if field == "test" else proposal[field]
@@ -278,8 +290,7 @@ def test_lines(spec, item):
     for test in tests:
         found = locate(spec, test)
         lines += [f"Test: {test}", f"  At {found}" if found else "  Not found in the tree."]
-    needs = item.get("needs", [])
-    return lines + [f"Status: {item['status']}", f"Needs: {'; '.join(needs) if needs else 'nothing'}"]
+    return lines
 
 
 def group_lines(node):
@@ -353,8 +364,6 @@ def todo_sections(spec):
     return [
         ("Apply: the owner decided", [n for n in every if is_decided(n)]),
         ("Answer: the owner commented", [n for n in every if last_from(n) == "owner"]),
-        ("Open defects", [n for n in every if n["item"].get("status") == "open defect"]),
-        ("Needs work", [n for n in every if n["item"].get("needs") and n["item"].get("status") != "open defect"]),
         ("Waiting for the owner", [n for n in every if n["item"].get("proposal") and not is_decided(n) and last_from(n) != "owner"]),
     ]
 
@@ -370,19 +379,14 @@ def todo(_):
 def behavior(spec, ref):
     node = find(spec, ref)
     if node["kind"] != "behavior":
-        sys.exit(f"{node['key']} is a {node['kind']}. Only a behavior has a test, a status and needs.")
+        sys.exit(f"{node['key']} is a {node['kind']}. Only a behavior has tests.")
     return node
 
 
 def set_fields(args):
     spec = load()
     node = behavior(spec, args.ref)
-    if args.test is not None:
-        node["item"]["test"] = test_value(args.test)
-    if args.status is not None:
-        node["item"]["status"] = args.status
-    if args.needs is not None:
-        node["item"]["needs"] = args.needs
+    node["item"]["test"] = test_value(args.test)
     save(spec)
     print(detail(spec, node))
 
@@ -390,14 +394,14 @@ def set_fields(args):
 def undecided(node):
     proposal = node["item"].get("proposal")
     if proposal and proposal.get("decision"):
-        sys.exit(f"{node['key']} has a {proposal_label(proposal)}. Apply it, then propose again.")
+        sys.exit(f"The {proposal_label(proposal)} on {node['key']} waits to be applied. Apply it, then propose again.")
     return proposal
 
 
 def place(spec, where):
     if where == ".":
         return None, spec["groups"]
-    if where in ("principles", "definitions"):
+    if where == "definitions":
         return where, spec.setdefault(where, [])
     node = find(spec, where)
     if node["kind"] != "group":
@@ -410,8 +414,7 @@ def new_entry(args, kind):
     if kind == "definition" and args.title:
         entry["title"] = args.title
     if kind == "behavior":
-        entry.update({"test": test_value(args.test or []), "status": args.status or "not checked"})
-        entry["needs"] = args.needs if args.needs is not None else ([] if args.test else ["write the test"])
+        entry["test"] = test_value(args.test or [])
     entry["proposal"] = {"op": "add", "reason": args.reason}
     return entry
 
@@ -451,16 +454,14 @@ def propose_add(spec, args):
         sys.exit(f"The id {args.id} is taken.")
     check_links(spec, args.text, args.description)
     if is_group:
-        if where == "principles":
-            sys.exit("Principles hold no groups.")
         (container if isinstance(container, list) else container["groups"]).append(new_group(args))
         return f"{where['key']}.{args.id}" if where else args.id
-    if where is None:
-        sys.exit("An entry goes in a group. Name the group, or principles.")
-    if where == "principles":
-        container.append(new_entry(args, "principle"))
-        return f"principles.{args.id}"
     kind = "guideline" if args.guideline else "behavior"
+    if where is None:
+        if kind == "behavior":
+            sys.exit("A behavior goes in a group. Name the group, or give --guideline for a project-wide guideline.")
+        spec.setdefault("guidelines", []).append(new_entry(args, kind))
+        return f"guidelines.{args.id}"
     container.setdefault(kind + "s", []).append(new_entry(args, kind))
     return f"{where['key']}.{args.id}"
 
@@ -527,7 +528,7 @@ def accept(args):
             sys.exit(f"{node['key']} has no proposal.")
         node["item"]["proposal"]["decision"] = "accepted"
     save(spec)
-    print("\n".join(f"Accepted {proposal_label(n['item']['proposal'])} on {n['key']}." for n in found) or "Nothing to accept.")
+    print("\n".join(f"Accepted the proposal to {OPS[n['item']['proposal']['op']]} on {n['key']}." for n in found) or "Nothing to accept.")
 
 
 def reply(args):
@@ -551,7 +552,7 @@ def apply_node(node):
         for field in ("text", "title", "description", "test"):
             if field in proposal:
                 item[field] = proposal[field]
-    return f"Applied {proposal_label(proposal)} to {node['key']}."
+    return f"Applied the {proposal_label(proposal)} to {node['key']}."
 
 
 def is_decided(node):
@@ -604,7 +605,7 @@ def defined(node):
     item = node["item"]
     if node["kind"] == "group":
         return {"title": item["title"], "description": item["description"]}
-    return {"kind": node["kind"], "term": item.get("title"), "text": item["text"], "test": tests_of(item.get("test")), "status": item.get("status"), "needs": item.get("needs")}
+    return {"kind": node["kind"], "term": item.get("title"), "text": item["text"], "test": tests_of(item.get("test"))}
 
 
 def proposed(node):
@@ -619,7 +620,7 @@ def changed_lines(was, now):
         if before.get(field) != after[field]:
             lines += [f"    {field} was: {before.get(field)}", f"    {field} now: {after[field]}"]
     if proposed(was) != proposed(now):
-        lines.append(f"    proposal now: {proposal_label(now['item']['proposal']) if now['item'].get('proposal') else 'none'}")
+        lines.append(f"    proposal now: {proposal_state(now['item']['proposal']) if now['item'].get('proposal') else 'none'}")
     return lines
 
 
@@ -670,7 +671,11 @@ def title():
 
 def working_side():
     text = SPEC.read_text()
-    return {"text": text, "version": version_of(text)}
+    try:
+        shown = dump(upgrade(json.loads(text)))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        shown = text
+    return {"text": shown, "version": version_of(text)}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -814,16 +819,13 @@ def serve(args):
         print()
 
 
-def behavior_fields(parser):
-    parser.add_argument("--test", nargs="*", metavar="TEST", help="every test that proves it, one per scenario, as path/to/file/test_name; --test alone clears it")
-    parser.add_argument("--status", choices=STATUSES)
-    parser.add_argument("--needs", nargs="*", metavar="NEED", help="what it still lacks; --needs alone clears it")
+TEST_HELP = "every test that proves it, one per scenario, as path/to/file/test_name"
 
 
 def propose_parser(commands):
     parser = commands.add_parser("propose", help="propose to add, update or remove a group or an entry")
     ops = parser.add_subparsers(dest="op", required=True)
-    add = ops.add_parser("add", help="add an entry to a group, to principles or to definitions, or a group to a group or to the top (.)")
+    add = ops.add_parser("add", help="add an entry to a group or to definitions, a group to a group or to the top (.), or a project-wide guideline to the top (. --guideline)")
     add.add_argument("where")
     add.add_argument("id")
     add.add_argument("--text")
@@ -831,7 +833,7 @@ def propose_parser(commands):
     add.add_argument("--title")
     add.add_argument("--description", default="")
     add.add_argument("--reason", required=True)
-    behavior_fields(add)
+    add.add_argument("--test", nargs="*", metavar="TEST", help=TEST_HELP)
     update = ops.add_parser("update", help="change the text or tests of an entry, or the title or description of a group; revises an undecided proposal")
     update.add_argument("ref")
     for field in ("--text", "--title", "--description"):
@@ -850,9 +852,9 @@ def parser():
     commands.add_parser("read").add_argument("ref", nargs="?")
     commands.choices["read"].set_defaults(run=read)
     commands.add_parser("todo").set_defaults(run=todo)
-    setter = commands.add_parser("set", help="change the test, status or needs of a behavior")
+    setter = commands.add_parser("set", help="set the tests of a behavior")
     setter.add_argument("ref")
-    behavior_fields(setter)
+    setter.add_argument("--test", nargs="*", required=True, metavar="TEST", help=TEST_HELP + "; --test alone clears them")
     setter.set_defaults(run=set_fields)
     propose_parser(commands)
     commands.add_parser("withdraw").add_argument("ref")

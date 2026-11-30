@@ -1,13 +1,18 @@
 import type { Fields, Filters, Item, Kind, Model, Proposal, Spec, SpecNode, Tab, Target } from './types';
 
 const KINDS = ['behavior', 'guideline'] as const;
-const LISTS: Partial<Record<Kind, 'definitions' | 'principles'>> = { definition: 'definitions', principle: 'principles' };
+type ListName = 'definitions' | 'guidelines';
 export const COVERS: Record<string, boolean> = { add: true, remove: true };
 export const OP_VERB = { update: 'change', remove: 'remove', add: 'add' };
-const STATUS_NAMES = ['open defect', 'not checked'];
+export const OP_LABEL = { update: 'Change', remove: 'Remove', add: 'Add' };
+
+function listName(t: Target): ListName | null {
+  if (t.kind === 'definition') return 'definitions';
+  return t.kind === 'guideline' && !t.path ? 'guidelines' : null;
+}
 
 function eachItem(s: Spec, visit: (item: Item) => void) {
-  for (const e of [...(s.principles || []), ...(s.definitions || [])]) visit(e);
+  for (const e of [...(s.guidelines || []), ...(s.definitions || [])]) visit(e);
   const stack = [...(s.groups || [])];
   while (stack.length) {
     const g = stack.pop()!;
@@ -17,27 +22,13 @@ function eachItem(s: Spec, visit: (item: Item) => void) {
   }
 }
 
-export function upgrade(s: Spec) {
-  eachItem(s, item => {
-    const old = item as Item & { review?: { thread?: Item['thread'] } };
-    if (!old.review) return;
-    if (old.review.thread && old.review.thread.length && !item.thread) item.thread = old.review.thread;
-    delete old.review;
-  });
-  return s;
-}
-
 export function lastFrom(n: SpecNode) {
   const t = n.item && n.item.thread;
   return t && t.length ? t[t.length - 1].from : null;
 }
 
 export function isAgent(from: string | null | undefined) {
-  return from === 'agent' || from === 'claude';
-}
-
-export function isDecision(need: string) {
-  return need.startsWith('decision');
+  return from === 'agent';
 }
 
 export function plural(n: number, one: string, many: string) {
@@ -77,15 +68,15 @@ function addEntry(g: SpecNode, kind: Kind, target: Target, key: string, e: Item)
   attach(g, { type: 'entry', kind, target, key, item: e, title: '', description: '', depth: g.depth + 1, parent: g, children: [], entries: [], nodes: [] });
 }
 
-function listNode(s: Spec, kind: 'definition' | 'principle', title: string, description: string) {
-  const name = LISTS[kind]!;
+function listNode(s: Spec, kind: 'definition' | 'guideline', title: string, description: string) {
+  const name: ListName = `${kind}s`;
   const g = groupNode(null, [name], title, description, null);
   for (const e of s[name] || []) addEntry(g, kind, { kind, id: e.id }, `${name}.${e.id}`, e);
   return g;
 }
 
 function buildTree(s: Spec) {
-  const out = [listNode(s, 'definition', 'Definitions', 'Terms that entries link to.'), listNode(s, 'principle', 'Principles', 'Rules that hold across the whole project.')];
+  const out = [listNode(s, 'definition', 'Definitions', 'Terms that entries link to.'), listNode(s, 'guideline', 'Guidelines', 'Rules that hold across the whole project.')];
   const stack: [Item, SpecNode | null, string[]][] = (s.groups || []).map(g => [g, null, []] as [Item, SpecNode | null, string[]]).reverse();
   while (stack.length) {
     const [g, parent, above] = stack.pop()!;
@@ -102,7 +93,7 @@ function buildTree(s: Spec) {
 }
 
 export function buildModel(spec: Spec): Model {
-  const roots = buildTree(upgrade(spec));
+  const roots = buildTree(spec);
   const byKey = new Map<string, SpecNode>();
   const all: SpecNode[] = [];
   const stack = roots.slice().reverse();
@@ -130,15 +121,11 @@ export function subgroups(g: SpecNode) {
 }
 
 export function filtering(f: Filters) {
-  return !!(f.comment || f.status || f.proposal || f.kind || f.q);
+  return !!(f.show || f.q);
 }
 
-function proposalMatches(f: Filters, p?: Proposal) {
-  if (!p) return false;
-  if (f.proposal === 'any') return true;
-  if (f.proposal === 'undecided') return !p.decision;
-  if (f.proposal.startsWith('marked-')) return p.decision === f.proposal.slice(7);
-  return p.op === f.proposal;
+export function filtersFor(f: Filters, tab: Tab): Filters {
+  return tab === 'definitions' && f.show === 'guideline' ? { ...f, show: '' } : f;
 }
 
 export function matches(n: SpecNode, f: Filters) {
@@ -146,22 +133,13 @@ export function matches(n: SpecNode, f: Filters) {
   const e = n.item;
   const p: Partial<Proposal> = e.proposal || {};
   const last = lastFrom(n);
-  if (f.comment && (f.comment === 'any' ? !last : f.comment === 'agent' ? !isAgent(last) : last !== f.comment)) return false;
-  const covering = coveringGroup(n);
-  if (f.proposal && !proposalMatches(f, e.proposal) && !(covering && proposalMatches(f, proposalOf(covering)))) return false;
+  if (f.show === 'agent' && !isAgent(last)) return false;
+  if (f.show === 'owner' && last !== 'owner') return false;
+  if (f.show === 'guideline' && n.kind !== 'guideline') return false;
   const q = f.q.toLowerCase();
-  if (n.type === 'group') {
-    if (f.kind || f.status) return false;
-    return !q || [n.key, e.title, e.description, p.title, p.description, p.reason].join(' ').toLowerCase().includes(q);
-  }
-  if (f.kind && n.kind !== f.kind) return false;
-  const needs = e.needs || [];
-  if (f.status === 'needs' && !needs.length) return false;
-  if (f.status === 'decision' && !needs.some(isDecision)) return false;
-  if (f.status === 'towrite' && !needs.includes('write the test')) return false;
-  if ((f.status === 'current' || STATUS_NAMES.includes(f.status)) && e.status !== f.status) return false;
-  if (q && ![n.key, e.title, e.text, e.test, needs.join(' '), p.text, p.test, p.reason].join(' ').toLowerCase().includes(q)) return false;
-  return true;
+  if (!q) return true;
+  const fields = n.type === 'group' ? [n.key, e.title, e.description, p.title, p.description, p.reason] : [n.key, e.title, e.text, testsText(e.test), p.text, testsText(p.test), p.reason];
+  return fields.join(' ').toLowerCase().includes(q);
 }
 
 function isUndecided(n: SpecNode, f: Filters) {
@@ -170,12 +148,11 @@ function isUndecided(n: SpecNode, f: Filters) {
 }
 
 export function tally(nodes: SpecNode[], f: Filters) {
-  const t = { replied: 0, sent: 0, defect: 0, undecided: 0 };
+  const t = { replied: 0, sent: 0, undecided: 0 };
   for (const n of nodes) {
     const last = lastFrom(n);
     if (isAgent(last)) t.replied++;
     else if (last === 'owner') t.sent++;
-    if (n.item && n.item.status === 'open defect') t.defect++;
     if (isUndecided(n, f)) t.undecided++;
   }
   return t;
@@ -191,18 +168,23 @@ export function isWaiting(n: SpecNode) {
   return !proposalOf(n)!.decision && lastFrom(n) !== 'owner';
 }
 
-export function queueNodes(m: Model, tab: Tab) {
-  const all = m.all.filter(n => proposalOf(n) && !coveringGroup(n) && tabOf(m, n) === tab);
+function inQueue(n: SpecNode, f: Filters) {
+  if (!filtering(f) || matches(n, f)) return true;
+  return n.type === 'group' && COVERS[proposalOf(n)!.op] && n.nodes.some(c => matches(c, f));
+}
+
+export function queueNodes(m: Model, tab: Tab, f: Filters) {
+  const all = m.all.filter(n => proposalOf(n) && !coveringGroup(n) && tabOf(m, n) === tab && inQueue(n, f));
   return [...all.filter(isWaiting), ...all.filter(n => !isWaiting(n))];
 }
 
 type QueueRow = { n?: SpecNode; context?: boolean; divider?: boolean };
 
-export function queueRows(m: Model, tab: Tab) {
+export function queueRows(m: Model, tab: Tab, f: Filters) {
   const rows: QueueRow[] = [];
   let shown = new Set<string>();
   let waiting = true;
-  for (const n of queueNodes(m, tab)) {
+  for (const n of queueNodes(m, tab, f)) {
     if (waiting && !isWaiting(n)) {
       waiting = false;
       shown = new Set();
@@ -239,7 +221,7 @@ function groupAt(s: Spec, path: string[]) {
 
 export function findItem(s: Spec, t: Target): Item {
   if (t.kind === 'group') return groupAt(s, t.path!);
-  const name = LISTS[t.kind];
+  const name = listName(t);
   const list = name ? s[name] : groupAt(s, t.path!)[`${t.kind as 'behavior' | 'guideline'}s`];
   return (list || []).find(e => e.id === t.id)!;
 }
@@ -262,9 +244,9 @@ type AddChoice = { value: string; label: string; kind: Kind };
 export function addChoices(n: SpecNode): AddChoice[] {
   if (n.type === 'entry') return [{ value: n.kind, label: `New ${n.kind}`, kind: n.kind }];
   if (!n.item) {
-    const kind: Kind = n.key === 'g:definitions' ? 'definition' : 'principle';
+    const kind: Kind = n.key === 'g:definitions' ? 'definition' : 'guideline';
     const own = { value: kind, label: `New ${kind}`, kind };
-    return kind === 'principle' ? [own, { value: 'after', label: 'New group at the top', kind: 'group' }] : [own];
+    return kind === 'guideline' ? [own, { value: 'after', label: 'New group at the top', kind: 'group' }] : [own];
   }
   return [
     { value: 'behavior', label: 'New behavior in this group', kind: 'behavior' },
@@ -318,7 +300,7 @@ export function fill(item: Item, kind: Kind, d: Fields) {
 export function newItem(kind: Kind, d: Fields) {
   const item = fill({ id: d.id }, kind, d);
   if (kind === 'group') Object.assign(item, { behaviors: [], groups: [] });
-  if (kind === 'behavior') Object.assign(item, { test: '', status: 'not checked', needs: ['write the test'] });
+  if (kind === 'behavior') item.test = '';
   return item;
 }
 
@@ -341,7 +323,7 @@ function insertAfter(list: Item[], id: string, item: Item) {
 export function insertItem(s: Spec, anchor: SpecNode, choice: string, item: Item) {
   const t = anchor.target;
   if (anchor.type === 'entry') {
-    const name = LISTS[t.kind];
+    const name = listName(t);
     insertAfter((name ? s[name] : groupAt(s, t.path!)[`${t.kind as 'behavior' | 'guideline'}s`]) || [], t.id!, item);
     return `${name || t.path!.join('.')}.${item.id}`;
   }
@@ -355,7 +337,7 @@ export function insertItem(s: Spec, anchor: SpecNode, choice: string, item: Item
     return 'g:' + above.concat(item.id).join('.');
   }
   if (!anchor.item) {
-    const name = path[0] as 'definitions' | 'principles';
+    const name = path[0] as ListName;
     (s[name] ||= []).unshift(item);
     return `${name}.${item.id}`;
   }
@@ -369,7 +351,7 @@ export function insertItem(s: Spec, anchor: SpecNode, choice: string, item: Item
 }
 
 export function removeItem(s: Spec, t: Target) {
-  const name = LISTS[t.kind];
+  const name = listName(t);
   const path = t.path || [];
   let list: Item[] | undefined;
   if (name) list = s[name];

@@ -47,8 +47,8 @@ function QueueItem({ ctl, n }: { ctl: Controller; n: SpecNode }) {
 export function SpecView({ ctl }: { ctl: Controller }) {
   const m = ctl.model;
   if (!m) return null;
-  const list = queueNodes(m, ctl.tab);
-  const queue = queueRows(m, ctl.tab);
+  const list = queueNodes(m, ctl.tab, ctl.filters);
+  const queue = queueRows(m, ctl.tab, ctl.filters);
   const rows = ctl.visibleRows();
   const paneProps = (name: Pane) => ({
     onFocus: () => {
@@ -75,7 +75,7 @@ export function SpecView({ ctl }: { ctl: Controller }) {
           Review queue <span className="count">{list.filter(isWaiting).length} of {list.length} undecided</span>
         </h2>
         <div className="tree" id="queue" role="tree" aria-labelledby="queueTitle" {...paneProps('queue')}>
-          {!queue.length && <Empty title="No proposals." />}
+          {!queue.length && <Empty title={filtering(ctl.filters) ? 'No proposals match.' : 'No proposals.'} />}
           {queue.map(({ n, context, divider }) => {
             if (divider) {
               section++;
@@ -92,7 +92,7 @@ export function SpecView({ ctl }: { ctl: Controller }) {
       </h2>
       <div className="tree" id="tree" role="tree" aria-labelledby="treeTitle" {...paneProps('tree')}>
         {formAt < 0 && form}
-        {!rows.length && !form && (filtering(ctl.filters) ? <Empty title="Nothing matches these filters.">Clear a filter to see more.</Empty> : <Empty title="Nothing here yet." />)}
+        {!rows.length && !form && (filtering(ctl.filters) ? <Empty title="Nothing matches.">Clear the search or show everything.</Empty> : <Empty title="Nothing here yet." />)}
         {rows.map((n, i) => {
           const card = !!n.item && ctl.open.has(n.key);
           const open = n.type === 'group' ? ctl.isExpanded(n) : ctl.open.has(n.key);

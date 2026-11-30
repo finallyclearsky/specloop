@@ -75,7 +75,7 @@ class TestSpecCLI(unittest.TestCase):
     def test_version_and_prompt(self):
         res = run_spec("--version", cwd=self.root)
         self.assertEqual(res.returncode, 0)
-        self.assertTrue(res.stdout.startswith("specloop "))
+        self.assertRegex(res.stdout, r"^specloop \d+\.\d+\.\d+\n$")
 
         prompt_res = run_spec("prompt", cwd=self.root)
         self.assertEqual(prompt_res.returncode, 0)
@@ -100,7 +100,7 @@ class TestSpecCLI(unittest.TestCase):
         self.assertTrue((folder / "docs" / "spec.json").is_file())
         self.assertFalse((self.root / "docs" / "spec.json").exists())
 
-        inside = run_spec("propose", "add", "principles", "p1", "--text", "A rule.", "--reason", "Test.", cwd=folder)
+        inside = run_spec("propose", "add", ".", "p1", "--guideline", "--text", "A rule.", "--reason", "Test.", cwd=folder)
         self.assertEqual(inside.returncode, 0, inside.stderr)
         self.assertIn("p1", (folder / "docs" / "spec.json").read_text())
 
@@ -212,16 +212,18 @@ class TestSpecCLI(unittest.TestCase):
         self.assertEqual(applied.returncode, 0, applied.stderr)
         self.assertNotIn("proposal", self.load_spec()["groups"][0]["behaviors"][0])
 
-        updated = run_spec(
-            "set", "expire-token",
-            "--test", "tests/auth_test.py/test_expiry",
-            "--status", "current",
-            "--needs",
-            cwd=self.root,
-        )
+        self.assertEqual(self.load_spec()["groups"][0]["behaviors"][0], {"id": "expire-token", "text": "Tokens expire after 24 hours.", "test": ""})
+
+        updated = run_spec("set", "expire-token", "--test", "tests/auth_test.py/test_expiry", cwd=self.root)
         self.assertEqual(updated.returncode, 0, updated.stderr)
-        self.assertIn("Status: current", updated.stdout)
-        self.assertIn("Needs: nothing", updated.stdout)
+        self.assertIn("Test: tests/auth_test.py/test_expiry", updated.stdout)
+        self.assertNotIn("Status", updated.stdout)
+        self.assertNotIn("Needs", updated.stdout)
+        self.assertEqual(run_spec("todo", cwd=self.root).stdout.strip(), "Nothing waits.")
+
+        for flag in ("--status", "--needs"):
+            refused = run_spec("set", "expire-token", "--test", "a/b", flag, "current", cwd=self.root)
+            self.assertNotEqual(refused.returncode, 0)
 
         data = self.load_spec()
         data["groups"][0]["behaviors"][0]["thread"] = [{"from": "owner", "text": "Should it be configurable?"}]
@@ -239,11 +241,25 @@ class TestSpecCLI(unittest.TestCase):
             "--reason", "Shorter TTL",
             cwd=self.root,
         )
+        self.assertIn("[proposal to change]", run_spec("read", cwd=self.root).stdout)
         withdrawn = run_spec("withdraw", "expire-token", cwd=self.root)
         self.assertEqual(withdrawn.returncode, 0, withdrawn.stderr)
+        self.assertEqual(withdrawn.stdout.strip(), "Withdrew the proposal to change on auth.expire-token.")
         self.assertNotIn("proposal", self.load_spec()["groups"][0]["behaviors"][0])
 
-    def test_legacy_claude_thread_compat(self):
+    def test_project_wide_guidelines(self):
+        run_spec("init", cwd=self.root)
+        added = run_spec("propose", "add", ".", "fast", "--guideline", "--text", "Stay fast.", "--reason", "Speed.", cwd=self.root)
+        self.assertEqual(added.returncode, 0, added.stderr)
+        self.assertIn("guidelines.fast", added.stdout)
+        self.assertEqual(self.load_spec()["guidelines"][0]["id"], "fast")
+        self.assertIn("# guidelines - Guidelines", run_spec("read", cwd=self.root).stdout)
+
+        behavior = run_spec("propose", "add", ".", "loose", "--text", "A behavior.", "--reason", "Test.", cwd=self.root)
+        self.assertNotEqual(behavior.returncode, 0)
+        self.assertIn("--guideline", behavior.stderr)
+
+    def test_old_spec_is_converted(self):
         run_spec("init", cwd=self.root)
         self.save_spec({
             "principles": [
@@ -256,23 +272,41 @@ class TestSpecCLI(unittest.TestCase):
                     ],
                 }
             ],
-            "groups": [],
+            "groups": [
+                {
+                    "id": "auth",
+                    "title": "Authentication",
+                    "description": "",
+                    "behaviors": [{"id": "sign-in", "text": "Signs in.", "test": "", "status": "open defect", "needs": ["write the test"]}],
+                    "groups": [],
+                }
+            ],
             "definitions": [],
         })
-        res = run_spec("todo", cwd=self.root)
-        self.assertEqual(res.returncode, 0)
-        self.assertEqual(res.stdout.strip(), "Nothing waits.")
+        self.assertEqual(run_spec("todo", cwd=self.root).stdout.strip(), "Nothing waits.")
+        outline = run_spec("read", cwd=self.root).stdout
+        self.assertIn("- fast: Stay fast.", outline)
+        self.assertNotIn("open defect", outline)
+        self.assertNotIn("needs", outline)
+        self.assertIn("principles", self.load_spec())
+
+        res = run_spec("reply", "guidelines.fast", "Under 40ms.", cwd=self.root)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        data = self.load_spec()
+        self.assertNotIn("principles", data)
+        self.assertEqual([m["from"] for m in data["guidelines"][0]["thread"]], ["owner", "agent", "agent"])
+        self.assertEqual(data["groups"][0]["behaviors"][0], {"id": "sign-in", "text": "Signs in.", "test": ""})
 
     def test_diff_two_files(self):
         run_spec("init", cwd=self.root)
         before = self.root / "before.json"
         after = self.root / "after.json"
         before.write_text(json.dumps({"principles": [{"id": "p1", "text": "Old rule."}], "groups": [], "definitions": []}))
-        after.write_text(json.dumps({"principles": [{"id": "p1", "text": "New rule."}, {"id": "p2", "text": "Added."}], "groups": [], "definitions": []}))
+        after.write_text(json.dumps({"guidelines": [{"id": "p1", "text": "New rule."}, {"id": "p2", "text": "Added."}], "groups": [], "definitions": []}))
         res = run_spec("diff", str(before), str(after), cwd=self.root)
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn("~ principles.p1", res.stdout)
-        self.assertIn("+ principles.p2", res.stdout)
+        self.assertIn("~ guidelines.p1", res.stdout)
+        self.assertIn("+ guidelines.p2", res.stdout)
 
     def test_http_api_and_static_assets(self):
         run_spec("init", cwd=self.root)
@@ -291,13 +325,14 @@ class TestSpecCLI(unittest.TestCase):
                 urllib.request.urlopen(f"{base}/api/revisions")
             self.assertEqual(ctx.exception.code, 404)
 
+            self.save_spec({"principles": [{"id": "old", "text": "Old rule.", "status": "current"}], "groups": [], "definitions": []})
             with urllib.request.urlopen(f"{base}/api/spec") as resp:
                 side = json.loads(resp.read())
-                self.assertIn("text", side)
                 self.assertIn("version", side)
+                self.assertEqual(json.loads(side["text"]), {"guidelines": [{"id": "old", "text": "Old rule."}], "groups": [], "definitions": []})
 
             updated = json.loads(side["text"])
-            updated["principles"].append({"id": "local", "text": "Works offline."})
+            updated["guidelines"].append({"id": "local", "text": "Works offline."})
             payload = json.dumps({"text": json.dumps(updated, indent=2) + "\n", "version": side["version"]}).encode()
             req = urllib.request.Request(f"{base}/api/spec", data=payload, method="PUT", headers={"Content-Type": "application/json"})
             with urllib.request.urlopen(req) as resp:

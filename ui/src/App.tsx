@@ -8,32 +8,18 @@ import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { Picker, type PickerItem } from './components/Picker';
 import { SpecView } from './components/SpecView';
 import { Controller, toasts } from './lib/controller';
-import { coveringGroup, isWaiting, plural, proposalOf, tabOf } from './lib/model';
+import { filtersFor, isWaiting, plural, queueNodes } from './lib/model';
 import { Definitions } from './lib/text';
-import type { Filters, Tab } from './lib/types';
+import type { Tab } from './lib/types';
 
 const ctl = new Controller();
 const ANY = '*';
 
-const FILTERS: { key: keyof Filters; label: string; items: PickerItem[] }[] = [
-  { key: 'comment', label: 'Comments', items: [
-    { value: ANY, label: 'Any comments' }, { value: 'any', label: 'Has comments' }, { value: 'agent', label: 'Agent replied' },
-    { value: 'owner', label: 'Waiting for agent' },
-  ] },
-  { key: 'status', label: 'Status', items: [
-    { value: ANY, label: 'Any status' }, { value: 'open defect', label: 'Open defect' }, { value: 'not checked', label: 'Not checked' },
-    { value: 'current', label: 'Current' }, { value: 'decision', label: 'Has a decision' }, { value: 'towrite', label: 'Test to write' },
-    { value: 'needs', label: 'Has needs' },
-  ] },
-  { key: 'proposal', label: 'Proposal', items: [
-    { value: ANY, label: 'Any proposal' }, { value: 'any', label: 'Has a proposal' }, { value: 'undecided', label: 'Undecided proposal' },
-    { value: 'marked-accepted', label: 'Accepted proposal' }, { value: 'marked-rejected', label: 'Rejected proposal' },
-    { value: 'update', label: 'p-update' }, { value: 'remove', label: 'p-remove' }, { value: 'add', label: 'p-add' },
-  ] },
-  { key: 'kind', label: 'Kind', items: [
-    { value: ANY, label: 'Every kind' }, { value: 'behavior', label: 'Behaviors' }, { value: 'guideline', label: 'Guidelines' },
-    { value: 'principle', label: 'Principles' },
-  ] },
+const SHOW: PickerItem[] = [
+  { value: ANY, label: 'Everything' },
+  { value: 'agent', label: 'Agent replied' },
+  { value: 'owner', label: 'Waiting for agent' },
+  { value: 'guideline', label: 'Guidelines' },
 ];
 
 const KEYS: [string[][], string][] = [
@@ -56,7 +42,7 @@ const KEYS: [string[][], string][] = [
 
 function waitingIn(tab: Tab) {
   const m = ctl.model;
-  return m ? m.all.filter(n => proposalOf(n) && !coveringGroup(n) && tabOf(m, n) === tab && isWaiting(n)).length : 0;
+  return m ? queueNodes(m, tab, filtersFor(ctl.filters, tab)).filter(isWaiting).length : 0;
 }
 
 function TabCount({ tab }: { tab: Tab }) {
@@ -152,14 +138,12 @@ export function App() {
                 </div>
               </div>
               <div className="wrap filters">
-                {FILTERS.map(f => (
-                  <Picker key={f.key} label={f.label} value={ctl.filters[f.key] || ANY} items={f.items} onChange={value => ctl.setFilter(f.key, value === ANY ? '' : value)} />
-                ))}
+                <Picker label="Show" value={ctl.filters.show || ANY} items={ctl.tab === 'definitions' ? SHOW.filter(i => i.value !== 'guideline') : SHOW} onChange={value => ctl.setFilter('show', value === ANY ? '' : value)} />
                 <Input
                   id="search"
                   className="search"
                   type="search"
-                  placeholder="Search text, IDs, tests and needs"
+                  placeholder="Search text, IDs and tests"
                   title="Search. Press / to come here."
                   aria-label="Search"
                   defaultValue={ctl.filters.q}

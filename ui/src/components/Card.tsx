@@ -1,7 +1,7 @@
 import { Button } from '@base-ui/react/button';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Controller } from '../lib/controller';
-import { coveringGroup, isAgent, isDecision, label, linkedFrom, plural, proposalOf, testsText } from '../lib/model';
+import { OP_VERB, coveringGroup, isAgent, label, linkedFrom, plural, proposalOf, testsText } from '../lib/model';
 import { DiffText, Rich } from '../lib/text';
 import type { Pane, SpecNode } from '../lib/types';
 import { ItemForm } from './ItemForm';
@@ -16,10 +16,7 @@ function Meta({ name, children }: { name: string; children: ReactNode }) {
 }
 
 function Id({ n }: { n: SpecNode }) {
-  const p = proposalOf(n);
-  if (!p || !('id' in p)) return <a className="rid" href={`#${label(n)}`}>{label(n)}</a>;
-  const next = n.type === 'group' ? p.id : label(n).replace(/[^.]+$/, p.id || '');
-  return <span className="rid"><DiffText was={label(n)} now={next} inline /></span>;
+  return <a className="rid" href={`#${label(n)}`}>{label(n)}</a>;
 }
 
 function Test({ n }: { n: SpecNode }) {
@@ -28,11 +25,9 @@ function Test({ n }: { n: SpecNode }) {
   const was = testsText(e.test);
   const proposed = !!p && 'test' in p;
   if (!proposed && !was) return null;
-  const needs = (p && p.needs) || e.needs || [];
   return (
     <Meta name="Test">
       <code>{proposed ? <DiffText was={was} now={testsText(p.test)} inline /> : was}</code>
-      {needs.includes('write the test') && <span className="hint"> to write</span>}
     </Meta>
   );
 }
@@ -42,7 +37,7 @@ function scope(n: SpecNode) {
   if (n.type === 'group' && p && p.op === 'add') return `${plural(n.entries.length, 'entry', 'entries')}. Your decision here also decides every undecided proposal inside.`;
   if (n.type === 'group' && p && p.op === 'remove') return `${plural(n.entries.length, 'entry', 'entries')}, with their tests.`;
   const g = coveringGroup(n);
-  return g ? `Part of the p-${proposalOf(g)!.op} on the group ${g.title}.` : '';
+  return g ? `Part of the proposal to ${OP_VERB[proposalOf(g)!.op]} the group ${g.title}.` : '';
 }
 
 export function Card({ ctl, n, pane }: { ctl: Controller; n: SpecNode; pane: Pane }) {
@@ -51,7 +46,6 @@ export function Card({ ctl, n, pane }: { ctl: Controller; n: SpecNode; pane: Pan
   const e = n.item!;
   const p = e.proposal;
   const thread = e.thread || [];
-  const shown = (e.needs || []).filter(x => x !== 'write the test');
   const off = ctl.busy.has(n.key);
   const users = n.kind === 'definition' ? linkedFrom(ctl.model!, n) : [];
   const covered = coveringGroup(n) && !p;
@@ -61,16 +55,7 @@ export function Card({ ctl, n, pane }: { ctl: Controller; n: SpecNode; pane: Pan
     <article className="card" data-id={n.key}>
       <dl className="meta">
         <Meta name="ID"><Id n={n} /></Meta>
-        {p && p.kind && <Meta name="Kind"><DiffText was={n.kind} now={p.kind} inline /></Meta>}
         {n.type === 'entry' && <Test n={n} />}
-        {e.status && e.status !== 'current' && <Meta name="Status">{e.status}</Meta>}
-        {shown.length > 0 && (
-          <Meta name="Needs">
-            {shown.map((x, i) => (
-              <span key={i} className={`need${isDecision(x) ? ' dec' : ''}`}><Rich text={x} /></span>
-            ))}
-          </Meta>
-        )}
         {n.kind === 'definition' && (
           <Meta name="Linked from">
             {users.length ? users.map(u => <a key={u.key} className="rid ref" href={`#${label(u)}`} data-key={u.key}>{label(u)}</a>) : 'nothing yet'}
