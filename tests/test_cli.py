@@ -118,6 +118,24 @@ class TestSpecCLI(unittest.TestCase):
         self.assertNotEqual(missing.returncode, 0)
         self.assertFalse((self.root / "packages" / "none").exists())
 
+    def test_spec_above_the_repository_is_not_used(self):
+        run_spec("init", cwd=self.root)
+        repo = self.root / "repo"
+        deep = repo / "src" / "deep"
+        deep.mkdir(parents=True)
+
+        without_git = run_spec("read", cwd=deep)
+        self.assertEqual(without_git.returncode, 0, without_git.stderr)
+
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+        outside_spec = run_spec("read", cwd=deep)
+        self.assertNotEqual(outside_spec.returncode, 0)
+        self.assertIn("specloop init", outside_spec.stderr)
+
+        run_spec("init", cwd=repo)
+        inside_spec = run_spec("read", cwd=deep)
+        self.assertEqual(inside_spec.returncode, 0, inside_spec.stderr)
+
     def test_definition_proposals_and_link_validation(self):
         run_spec("init", cwd=self.root)
 

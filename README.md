@@ -31,7 +31,7 @@ specloop init    # create docs/spec.json in the current directory
 specloop ui      # open the review page
 ```
 
-`specloop` finds `docs/spec.json` in the current directory or any parent folder. Each spec gets its own localhost port, and the page reloads live as `docs/spec.json` changes.
+`specloop` finds `docs/spec.json` in the current directory or a parent folder, up to the top of the git repository. Each spec gets its own localhost port, and the page reloads live as `docs/spec.json` changes.
 
 In a monorepo, run `specloop init` inside a package, or `specloop init packages/foo`, to give that folder its own spec. Commands run inside the folder use it.
 

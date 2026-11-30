@@ -88,9 +88,13 @@ def top_of(folder):
 
 def find_root():
     here = Path.cwd().resolve()
+    top = top_of(here)
+    top = top.resolve() if top else None
     for folder in (here, *here.parents):
         if (folder / RELATIVE).is_file():
             return folder
+        if folder == top:
+            return None
     return None
 
 
@@ -895,6 +899,6 @@ def main():
     if parsed.command not in ("init", "prompt"):
         root = find_root()
         if not root:
-            sys.exit("No docs/spec.json here or in a folder above. Run `specloop init`.")
+            sys.exit("No docs/spec.json here or in a folder above in this repository. Run `specloop init`.")
         use(root)
     parsed.run(parsed)
