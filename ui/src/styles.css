@@ -39,6 +39,7 @@
 }
 
 * { box-sizing: border-box; }
+html { scrollbar-gutter: stable; }
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
 :focus-visible { outline: 2px solid color-mix(in srgb, var(--ink) 45%, transparent); outline-offset: 2px; }
 code { font-family: var(--font-mono); font-size: 0.85em; overflow-wrap: anywhere; color: var(--ink); }
@@ -47,7 +48,7 @@ h1, h2 { margin: 0; font-weight: 500; }
 
 .app { min-height: 100dvh; display: flex; flex-direction: column; }
 .wrap { width: 100%; max-width: var(--column); margin: 0 auto; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
-main.wrap { flex: 1; padding-bottom: 96px; }
+main.wrap { flex: 1; min-width: 0; padding-bottom: 96px; }
 .top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
 
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; padding: 0 var(--pad); min-height: 56px; }
@@ -89,6 +90,7 @@ main.wrap { flex: 1; padding-bottom: 96px; }
 
 .banner { padding: 12px var(--pad); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 0.875rem; }
 .banner.bad { color: var(--bad); }
+.panel { width: 100%; min-width: 0; }
 .panel:focus { outline: none; }
 .pane-title { padding: var(--pad); font-size: 1.25rem; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .pane-title .count { font-size: 0.875rem; color: var(--muted); margin: 0; }
