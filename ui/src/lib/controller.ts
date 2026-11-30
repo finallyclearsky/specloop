@@ -1,5 +1,5 @@
-import { Toast } from '@base-ui/react/toast';
 import type { MouseEvent } from 'react';
+import { toast } from 'sonner';
 import { embedded, getInfo, getSpec, putSpec, store, watch } from './api';
 import {
   addChoices, buildModel, coveringGroup, fill, filtering, filtersFor, findItem, freeId, idProblem, insertItem, isAgent, kindOf,
@@ -7,10 +7,8 @@ import {
 } from './model';
 import type { Fields, Filters, Form, Info, Model, Pane, Spec, SpecNode, Tab } from './types';
 
-export const toasts = Toast.createToastManager();
-
 type Focus = { pane: Pane; key: string; scroll: '' | 'nearest' | 'center'; comment?: boolean };
-type Saved = Partial<Filters> & { tab?: Tab; expanded?: string[]; open?: string[]; current?: string | null; queueKey?: string | null };
+type Saved = Partial<Filters> & { collapsed?: string[]; openKey?: string | null; queueKey?: string | null };
 
 export class Controller {
   info: Info | null = null;
@@ -20,10 +18,10 @@ export class Controller {
   live = true;
   tab: Tab = 'spec';
   filters: Filters = { show: '', q: '' };
-  expanded = new Set<string>();
-  open = new Set<string>();
+  collapsed = new Set<string>();
+  openKey: string | null = null;
   filterCollapsed = new Set<string>();
-  queueInner = new Set<string>();
+  queueInner: string | null = null;
   current: string | null = null;
   queueKey: string | null = null;
   pane: Pane = 'tree';
@@ -37,16 +35,14 @@ export class Controller {
   private rev = 0;
   private listeners = new Set<() => void>();
   private started = false;
+  private tabChosen = false;
 
   constructor() {
     const saved = store.get<Saved>('spec.tree', {});
-    this.tab = saved.tab === 'definitions' || saved.tab === 'queue' ? saved.tab : 'spec';
-    this.pane = this.tab === 'queue' ? 'queue' : 'tree';
     for (const key of Object.keys(this.filters) as (keyof Filters)[]) this.filters[key] = saved[key] || '';
     this.filters = filtersFor(this.filters, this.tab);
-    this.expanded = new Set(saved.expanded || []);
-    this.open = new Set(saved.open || []);
-    this.current = saved.current || null;
+    this.collapsed = new Set(saved.collapsed || []);
+    this.openKey = saved.openKey || null;
     this.queueKey = saved.queueKey || null;
   }
 
@@ -98,6 +94,13 @@ export class Controller {
       if (side.version === this.version && this.model) return;
       this.model = buildModel(JSON.parse(side.text));
       this.version = side.version;
+      if (!this.tabChosen) {
+        this.tabChosen = true;
+        const hasQueue = queueNodes(this.model, { show: '', q: '' }).length > 0;
+        this.tab = hasQueue ? 'queue' : 'spec';
+        this.pane = hasQueue ? 'queue' : 'tree';
+        this.filters = filtersFor(this.filters, this.tab);
+      }
       if (this.form && !this.model.byKey.has(this.form.key)) this.form = null;
       this.banner = '';
     } catch {
@@ -107,15 +110,14 @@ export class Controller {
   }
 
   toast(text: string, action?: () => void, name = 'Undo') {
-    const id: string = toasts.add({
-      description: text,
-      timeout: 6000,
-      actionProps: action ? { children: name, onClick: () => { toasts.close(id); action(); } } : undefined,
+    toast(text, {
+      duration: 6000,
+      action: action ? { label: name, onClick: action } : undefined,
     });
   }
 
   saveUi() {
-    store.set('spec.tree', { tab: this.tab, ...this.filters, expanded: [...this.expanded], open: [...this.open], current: this.current, queueKey: this.queueKey });
+    store.set('spec.tree', { ...this.filters, collapsed: [...this.collapsed], openKey: this.openKey, queueKey: this.queueKey });
   }
 
   saveDrafts() {
@@ -138,15 +140,13 @@ export class Controller {
   }
 
   isExpanded(g: SpecNode) {
-    return filtering(this.filters) ? !this.filterCollapsed.has(g.key) : this.expanded.has(g.key);
+    return filtering(this.filters) ? !this.filterCollapsed.has(g.key) : !this.collapsed.has(g.key);
   }
 
   setExpanded(g: SpecNode, value: boolean) {
-    if (filtering(this.filters)) {
-      if (value) this.filterCollapsed.delete(g.key);
-      else this.filterCollapsed.add(g.key);
-    } else if (value) this.expanded.add(g.key);
-    else this.expanded.delete(g.key);
+    const set = filtering(this.filters) ? this.filterCollapsed : this.collapsed;
+    if (value) set.delete(g.key);
+    else set.add(g.key);
   }
 
   visibleRows() {
@@ -176,6 +176,7 @@ export class Controller {
   }
 
   setTab(tab: Tab) {
+    this.tabChosen = true;
     if (tab === this.tab) return;
     this.tab = tab;
     this.filters = filtersFor(this.filters, tab);
@@ -195,10 +196,11 @@ export class Controller {
   reveal(key: string) {
     const n = this.node(key);
     if (!n) return;
+    this.tabChosen = true;
     this.tab = tabOf(this.model!, n);
     this.filters = filtersFor(this.filters, this.tab);
     for (let g = n.parent; g; g = g.parent) this.setExpanded(g, true);
-    if (n.type === 'entry') this.open.add(key);
+    if (n.type === 'entry') this.openKey = key;
     this.pane = 'tree';
     this.current = key;
     this.focus = { pane: 'tree', key, scroll: 'center' };
@@ -224,11 +226,12 @@ export class Controller {
     const n = this.node(key);
     if (!n) return;
     if (!coveringGroup(n)) {
-      this.setQueue(this.queueKey === key ? null : key, false);
+      const next = this.queueKey === key ? null : key;
+      this.queueInner = null;
+      this.setQueue(next, false);
       return;
     }
-    if (this.queueInner.has(key)) this.queueInner.delete(key);
-    else this.queueInner.add(key);
+    this.queueInner = this.queueInner === key ? null : key;
     this.focus = { pane: 'queue', key, scroll: '' };
     this.emit();
   }
@@ -260,19 +263,43 @@ export class Controller {
     this.setCurrent(key, true);
   }
 
-  toggle(key: string) {
+  toggle(key: string, fromClick = false) {
     const n = this.node(key);
     if (!n) return;
-    if (n.type === 'group') this.setExpanded(n, !this.isExpanded(n));
-    else if (this.open.has(key)) this.open.delete(key);
-    else this.open.add(key);
+    if (n.type === 'group') {
+      const next = !this.isExpanded(n);
+      this.setExpanded(n, next);
+      if (!next && this.openKey && n.nodes.some(c => c.key === this.openKey)) this.openKey = null;
+      if (fromClick) {
+        this.current = null;
+        this.saveUi();
+        this.emit();
+        return;
+      }
+    } else if (this.openKey === key) {
+      this.openKey = null;
+      if (fromClick) {
+        this.current = null;
+        this.saveUi();
+        this.emit();
+        return;
+      }
+    } else {
+      this.openKey = key;
+    }
     this.refresh(key);
   }
 
   toggleCard(key: string) {
-    if (this.open.has(key)) this.open.delete(key);
-    else this.open.add(key);
-    this.refresh(key);
+    if (this.openKey === key) {
+      this.openKey = null;
+      this.current = null;
+      this.saveUi();
+      this.emit();
+    } else {
+      this.openKey = key;
+      this.refresh(key);
+    }
   }
 
   move(delta: number) {
@@ -297,8 +324,8 @@ export class Controller {
       }
       return;
     }
-    if (!this.open.has(n.key)) {
-      this.open.add(n.key);
+    if (this.openKey !== n.key) {
+      this.openKey = n.key;
       this.refresh(n.key);
     }
   }
@@ -306,8 +333,8 @@ export class Controller {
   goOut() {
     const n = this.node(this.current);
     if (!n) return;
-    if (n.type === 'entry' && this.open.has(n.key)) {
-      this.open.delete(n.key);
+    if (n.type === 'entry' && this.openKey === n.key) {
+      this.openKey = null;
       this.refresh(n.key);
       return;
     }
@@ -329,13 +356,12 @@ export class Controller {
 
   expandAll(value: boolean) {
     if (!this.model) return;
-    const groups = this.model.all.filter(n => n.type === 'group');
-    if (filtering(this.filters)) {
-      this.filterCollapsed.clear();
-      if (!value) for (const n of groups) this.filterCollapsed.add(n.key);
-    } else {
-      this.expanded.clear();
-      if (value) for (const n of groups) this.expanded.add(n.key);
+    const set = filtering(this.filters) ? this.filterCollapsed : this.collapsed;
+    set.clear();
+    if (!value) {
+      for (const n of this.model.all) if (n.type === 'group') set.add(n.key);
+      this.openKey = null;
+      this.current = null;
     }
     this.saveUi();
     this.emit();
@@ -374,8 +400,8 @@ export class Controller {
       if (rest === from) return mark ? mark + to : key;
       return rest.startsWith(from + '.') ? mark + to + rest.slice(from.length) : key;
     };
-    this.expanded = new Set([...this.expanded].map(map));
-    this.open = new Set([...this.open].map(map));
+    this.collapsed = new Set([...this.collapsed].map(map));
+    this.openKey = this.openKey && map(this.openKey);
     this.current = this.current && map(this.current);
     this.queueKey = this.queueKey && map(this.queueKey);
     this.saveUi();
@@ -390,10 +416,10 @@ export class Controller {
   }
 
   private showCard(n: SpecNode) {
-    if (this.pane === 'queue' && coveringGroup(n)) this.queueInner.add(n.key);
+    if (this.pane === 'queue' && coveringGroup(n)) this.queueInner = n.key;
     else if (this.pane === 'queue') this.queueKey = n.key;
     else {
-      this.open.add(n.key);
+      this.openKey = n.key;
       this.current = n.key;
     }
     this.saveUi();
@@ -414,7 +440,10 @@ export class Controller {
     const n = this.item(key);
     if (!n) return;
     const e = n.item!;
-    this.showCard(n);
+    if (this.pane !== 'queue') {
+      this.current = n.key;
+      this.saveUi();
+    }
     this.form = { key: n.key, choice: null, id: e.id, idEdited: true, text: e.text || '', title: e.title || (n.kind === 'definition' ? e.id : ''), description: e.description || '', error: '' };
     this.emit();
   }
@@ -648,9 +677,9 @@ export class Controller {
       if (!target.closest('a, textarea, input, button')) this.focusTarget(card.dataset.id!);
       return;
     }
-    if (row) {
+    if (row && !row.classList.contains('editing') && !target.closest('form, input, textarea, button, a')) {
       if (name === 'queue') this.toggleQueue(row.dataset.row!);
-      else this.toggle(row.dataset.row!);
+      else this.toggle(row.dataset.row!, true);
     }
   }
 

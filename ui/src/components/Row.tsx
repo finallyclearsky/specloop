@@ -47,15 +47,55 @@ function GroupChips({ g, filters }: { g: SpecNode; filters: Filters }) {
   );
 }
 
+function PlusIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+      <path d="M8 3.25v9.5M3.25 8h9.5" />
+    </svg>
+  );
+}
+
+function EditIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M11.2 2.8a1.6 1.6 0 0 1 2.25 2.25L5.6 12.9 2.5 13.5l.6-3.1 8.1-7.6Z" />
+    </svg>
+  );
+}
+
+function MoreIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <circle cx="3.5" cy="8" r="1.15" />
+      <circle cx="8" cy="8" r="1.15" />
+      <circle cx="12.5" cy="8" r="1.15" />
+    </svg>
+  );
+}
+
+function DeleteIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+      <path d="M4 4l8 8M12 4l-8 8" />
+    </svg>
+  );
+}
+
 function DeleteButton({ n }: { n: SpecNode }) {
   if (!n.item) return null;
   const tip = `Delete this ${noun(n)}${n.type === 'group' ? ' with everything in it' : ''}`;
-  return <button className="del" type="button" data-act="delete" title={`${tip} ( x )`} aria-label={tip}>✕</button>;
+  return <button className="row-act del" type="button" data-act="delete" title={`${tip} ( x )`} aria-label={tip}><DeleteIcon /></button>;
+}
+
+function EditButton({ n }: { n: SpecNode }) {
+  if (!n.item) return null;
+  const tip = `Edit this ${noun(n)}`;
+  return <button className="row-act" type="button" data-act="edit" title={`${tip} ( e )`} aria-label={tip}><EditIcon /></button>;
 }
 
 function AddButton({ n }: { n: SpecNode }) {
   const tip = n.type === 'entry' ? `Add a ${n.kind} after this one` : n.item ? 'Add an entry or a group in this group, or a group after it' : 'Add a guideline, or a group at the top';
-  return <button className="more" type="button" data-act="add" title={`${tip} ( n )`} aria-label={tip}>+</button>;
+  return <button className="row-act" type="button" data-act="add" title={`${tip} ( n )`} aria-label={tip}><PlusIcon /></button>;
 }
 
 function HoverActions({ n, busy }: { n: SpecNode; busy: boolean }) {
@@ -92,10 +132,27 @@ function GroupBody({ g }: { g: SpecNode }) {
 }
 
 function EntryBody({ n }: { n: SpecNode }) {
+  if (n.kind === 'definition') {
+    return (
+      <span className="text">
+        <span className="term-line">
+          {proposalOf(n) && <ProposalChip n={n} />}
+          <span className="term">{n.item!.title || n.item!.id}</span>
+        </span>
+        <span className="entry-text def-text"><Changed n={n} field="text" value={n.item!.text || ''} /></span>
+        <Why n={n} />
+      </span>
+    );
+  }
+  const guideline = n.kind === 'guideline' && !!n.parent!.item;
   return (
     <span className="text">
+      {guideline && (
+        <span className="entry-head">
+          <Chip text="Guideline" cls="c-kind" tip="A guideline: a rule for how the code is built, with no test of its own" />
+        </span>
+      )}
       {proposalOf(n) && <ProposalChip n={n} />}
-      {n.kind === 'definition' && <span className="term">{n.item!.title || n.item!.id}</span>}
       <span className="entry-text"><Changed n={n} field="text" value={n.item!.text || ''} /></span>
       <Why n={n} />
     </span>
@@ -106,7 +163,6 @@ function EntryChips({ n, busy }: { n: SpecNode; busy: boolean }) {
   return (
     <>
       <ThreadChip n={n} />
-      {n.kind === 'guideline' && n.parent!.item && <Chip text="Guideline" cls="c-kind" tip="A guideline: a rule for how the code is built, with no test of its own" />}
       <HoverActions n={n} busy={busy} />
     </>
   );
@@ -144,8 +200,9 @@ export const Row = memo(function Row({ n, pane, current, open, busy, cardOn, fil
           </>
         )}
         {edits && <AddButton n={n} />}
-        {edits && group && n.item && <button className="more" type="button" data-act="toggleCard" aria-pressed={cardOn} title="Open this group's card: comment, edit or delete">⋯</button>}
-        {edits && <DeleteButton n={n} />}
+        {!readonly && <EditButton n={n} />}
+        {edits && group && n.item && <button className="row-act" type="button" data-act="toggleCard" aria-pressed={cardOn} title="Open this group's card to comment" aria-label="Open this group's card"><MoreIcon /></button>}
+        {!readonly && <DeleteButton n={n} />}
       </span>
     </div>
   );

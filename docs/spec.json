@@ -237,7 +237,7 @@
         },
         {
           "id": "remembers-view",
-          "text": "After a reload the page restores the tab, the filter, the expanded groups, the open cards and the comments that were not sent yet.",
+          "text": "After a reload the page restores the tab, the filter, collapsed groups, the single open card and the comments that were not sent yet.",
           "test": ""
         },
         {
@@ -303,6 +303,11 @@
         {
           "id": "keyboard",
           "text": "Every action of the page has a keyboard shortcut, and `?` lists them. The shortcuts do nothing while the owner types in a field.",
+          "test": ""
+        },
+        {
+          "id": "status-dot",
+          "text": "The header shows the live connection state as a status dot with a hover tooltip to the left of the keyboard shortcuts icon.",
           "test": ""
         }
       ],
@@ -387,7 +392,7 @@
     },
     {
       "id": "review-queue",
-      "text": "The list at the top of each tab of the [review page](review-page). It holds every [proposal](proposal) of that tab.",
+      "text": "The Review queue tab of the [review page](review-page). It holds every [proposal](proposal) across the spec and definitions.",
       "title": "Review queue"
     },
     {

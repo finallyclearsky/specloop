@@ -4,7 +4,6 @@ import type { Controller } from '../lib/controller';
 import { OP_VERB, coveringGroup, isAgent, label, linkedFrom, plural, proposalOf, testsText } from '../lib/model';
 import { DiffText, Rich } from '../lib/text';
 import type { Pane, SpecNode } from '../lib/types';
-import { ItemForm } from './ItemForm';
 
 function Meta({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -50,7 +49,6 @@ export function Card({ ctl, n, pane }: { ctl: Controller; n: SpecNode; pane: Pan
   const users = n.kind === 'definition' ? linkedFrom(ctl.model!, n) : [];
   const covered = coveringGroup(n) && !p;
   const scopeText = scope(n);
-  const ed = ctl.form && ctl.form.choice === null && ctl.form.key === n.key ? ctl.form : null;
   return (
     <article className="card" data-id={n.key}>
       <dl className="meta">
@@ -77,8 +75,7 @@ export function Card({ ctl, n, pane }: { ctl: Controller; n: SpecNode; pane: Pan
           <Button className="link" data-act="closeThread" title="Delete all the comments here" disabled={off}>Delete all comments</Button>
         </div>
       )}
-      {ed && <ItemForm ctl={ctl} form={ed} n={n} />}
-      {!ed && !ctl.readonly && (
+      {!ctl.readonly && (
         <div className="comment">
           <textarea
             value={note}
@@ -103,16 +100,10 @@ export function Card({ ctl, n, pane }: { ctl: Controller; n: SpecNode; pane: Pan
           <Button className="btn" data-act="comment" title="Send the comment to the agent ( Enter )" disabled={off || !note.trim()}>Send</Button>
         </div>
       )}
-      {!ed && !ctl.readonly && (
+      {!ctl.readonly && !covered && p && (
         <div className="actions">
-          {!covered && p && (
-            <>
-              <Button className="btn accept" data-act="acceptProposal" aria-pressed={p.decision === 'accepted'} title="Accept the proposal ( a )" disabled={off}>{p.decision === 'accepted' ? 'Undo accept' : 'Accept'}</Button>
-              <Button className="btn" data-act="rejectProposal" aria-pressed={p.decision === 'rejected'} title="Reject the proposal ( r )" disabled={off}>{p.decision === 'rejected' ? 'Undo reject' : 'Reject'}</Button>
-            </>
-          )}
-          <Button className="btn" data-act="edit" title="Edit ( e )" disabled={off}>Edit</Button>
-          <Button className="btn" data-act="delete" title="Delete ( x )" disabled={off}>Delete</Button>
+          <Button className="btn accept" data-act="acceptProposal" aria-pressed={p.decision === 'accepted'} title="Accept the proposal ( a )" disabled={off}>{p.decision === 'accepted' ? 'Undo accept' : 'Accept'}</Button>
+          <Button className="btn" data-act="rejectProposal" aria-pressed={p.decision === 'rejected'} title="Reject the proposal ( r )" disabled={off}>{p.decision === 'rejected' ? 'Undo reject' : 'Reject'}</Button>
         </div>
       )}
     </article>

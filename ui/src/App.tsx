@@ -2,12 +2,12 @@ import { Button } from '@base-ui/react/button';
 import { Dialog } from '@base-ui/react/dialog';
 import { Input } from '@base-ui/react/input';
 import { Tabs } from '@base-ui/react/tabs';
-import { Toast } from '@base-ui/react/toast';
 import { Tooltip } from '@base-ui/react/tooltip';
 import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
+import { Toaster } from 'sonner';
 import { Picker, type PickerItem } from './components/Picker';
 import { SpecView } from './components/SpecView';
-import { Controller, toasts } from './lib/controller';
+import { Controller } from './lib/controller';
 import { isWaiting, plural, queueNodes } from './lib/model';
 import { Definitions } from './lib/text';
 import type { Tab } from './lib/types';
@@ -71,24 +71,6 @@ function Help() {
   );
 }
 
-function Toasts() {
-  const { toasts: list } = Toast.useToastManager();
-  return (
-    <Toast.Portal>
-      <Toast.Viewport className="toasts">
-        {list.map(toast => (
-          <Toast.Root key={toast.id} toast={toast} className="toast">
-            <Toast.Content className="toast-content">
-              <Toast.Description />
-              <Toast.Action className="toast-action" />
-            </Toast.Content>
-          </Toast.Root>
-        ))}
-      </Toast.Viewport>
-    </Toast.Portal>
-  );
-}
-
 function focusPending() {
   const f = ctl.focus;
   if (!f) return;
@@ -118,26 +100,44 @@ export function App() {
   const title = ctl.info ? `${ctl.info.title} spec` : 'Spec';
   return (
     <Tooltip.Provider delay={350}>
-      <Toast.Provider toastManager={toasts}>
-        <Definitions.Provider value={ctl.model ? ctl.model.definitions : new Map()}>
-          <Tabs.Root className="app" value={ctl.tab} onValueChange={value => ctl.setTab(value as Tab)}>
+      <Definitions.Provider value={ctl.model ? ctl.model.definitions : new Map()}>
+        <Tabs.Root className="app" value={ctl.tab} onValueChange={value => ctl.setTab(value as Tab)}>
             <header className="top">
               <div className="wrap bar">
                 <h1>{title}</h1>
                 <Tabs.List className="tabs" aria-label="Spec parts">
+                  {!ctl.readonly && <Tabs.Tab className="tab" value="queue">Review queue<QueueCount /></Tabs.Tab>}
                   <Tabs.Tab className="tab" value="spec">Spec</Tabs.Tab>
                   <Tabs.Tab className="tab" value="definitions">Definitions</Tabs.Tab>
-                  {!ctl.readonly && <Tabs.Tab className="tab" value="queue">Review queue<QueueCount /></Tabs.Tab>}
                 </Tabs.List>
-                {!ctl.readonly && <span className={`live${ctl.live ? '' : ' off'}`} title={ctl.live ? 'This page follows docs/spec.json as it changes' : 'Lost the connection to spec'}>{ctl.live ? 'Live' : 'Offline'}</span>}
                 <div className="tools">
-                  {ctl.tab === 'spec' && (
-                    <>
-                      <Button className="btn" title="Expand every group" onClick={() => ctl.expandAll(true)}>Expand all</Button>
-                      <Button className="btn" title="Collapse every group" onClick={() => ctl.expandAll(false)}>Collapse all</Button>
-                    </>
+                  {!ctl.readonly && (
+                    <Tooltip.Root>
+                      <Tooltip.Trigger
+                        render={
+                          <span
+                            className={`live${ctl.live ? '' : ' off'}`}
+                            role="status"
+                            tabIndex={0}
+                            aria-label={ctl.live ? 'Live' : 'Offline'}
+                          />
+                        }
+                      />
+                      <Tooltip.Portal>
+                        <Tooltip.Positioner sideOffset={6}>
+                          <Tooltip.Popup className="tip">
+                            {ctl.live ? 'Live — following docs/spec.json as it changes' : 'Offline — lost the connection to specloop'}
+                          </Tooltip.Popup>
+                        </Tooltip.Positioner>
+                      </Tooltip.Portal>
+                    </Tooltip.Root>
                   )}
-                  <Button className="btn key" title="Keyboard shortcuts ( ? )" aria-label="Keyboard shortcuts" onClick={() => ctl.setHelp(true)}>?</Button>
+                  <Button className="btn key" title="Keyboard shortcuts ( ? )" aria-label="Keyboard shortcuts" onClick={() => ctl.setHelp(true)}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect x="2" y="5" width="20" height="14" rx="2" />
+                      <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M9 13h6" />
+                    </svg>
+                  </Button>
                 </div>
               </div>
               <div className="wrap filters">
@@ -165,15 +165,14 @@ export function App() {
             {!ctl.live && !ctl.readonly && <div className="wrap"><div className="banner bad">The connection to specloop is lost. Run `specloop ui` in the repository, then reload this page.</div></div>}
             {ctl.banner && <div className="wrap"><div className="banner bad">{ctl.banner}</div></div>}
             <main className="wrap">
+              <Tabs.Panel className="panel" value="queue"><SpecView ctl={ctl} /></Tabs.Panel>
               <Tabs.Panel className="panel" value="spec"><SpecView ctl={ctl} /></Tabs.Panel>
               <Tabs.Panel className="panel" value="definitions"><SpecView ctl={ctl} /></Tabs.Panel>
-              <Tabs.Panel className="panel" value="queue"><SpecView ctl={ctl} /></Tabs.Panel>
             </main>
-          </Tabs.Root>
-          <Help />
-          <Toasts />
-        </Definitions.Provider>
-      </Toast.Provider>
+        </Tabs.Root>
+        <Help />
+        <Toaster position="bottom-center" theme="system" />
+      </Definitions.Provider>
     </Tooltip.Provider>
   );
 }

@@ -1,6 +1,6 @@
-export type Message = { from: 'owner' | 'agent'; text: string };
+type Message = { from: 'owner' | 'agent'; text: string };
 
-export type Op = 'add' | 'update' | 'remove';
+type Op = 'add' | 'update' | 'remove';
 
 export type Proposal = {
   op: Op;
