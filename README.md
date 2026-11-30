@@ -2,7 +2,7 @@
 
 A living spec that you and your coding agent maintain together in `docs/spec.json`.
 
-specloop keeps its own spec this way: [read the spec](docs/spec.html).
+specloop keeps its own spec this way: [read the spec](https://finallyclearsky.github.io/specloop/spec.html).
 
 1. **Agent proposes** additions, updates, and removals via the `specloop` CLI (never edits `docs/spec.json` by hand).
 2. **You review** proposals, leave comments, or edit the spec directly in a local browser page.
