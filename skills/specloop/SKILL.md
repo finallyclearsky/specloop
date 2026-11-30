@@ -43,11 +43,13 @@ Reference defined terms in any entry or group text with `[label](definition-id)`
 
 ## Bootstrapping in a New Project
 
-If `docs/spec.json` does not exist yet in the repository, run:
+If `docs/spec.json` does not exist yet in the repository, run at the repository root:
 
 ```sh
 specloop init
 ```
+
+`specloop init` creates the spec in the current folder. To scope a spec to one folder of a monorepo, run `specloop init <folder>` instead.
 
 If `specloop` is not installed yet, ask the user or install it via:
 

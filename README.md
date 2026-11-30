@@ -27,11 +27,13 @@ ln -s "$PWD/specloop/specloop" ~/.local/bin/specloop
 ## Quick start
 
 ```sh
-specloop init    # create docs/spec.json
+specloop init    # create docs/spec.json in the current directory
 specloop ui      # open the review page
 ```
 
-`specloop` finds `docs/spec.json` in the current directory or any parent folder. Each repository gets its own localhost port, and the page reloads live as `docs/spec.json` changes.
+`specloop` finds `docs/spec.json` in the current directory or any parent folder. Each spec gets its own localhost port, and the page reloads live as `docs/spec.json` changes.
+
+In a monorepo, run `specloop init` inside a package, or `specloop init packages/foo`, to give that folder its own spec. Commands run inside the folder use it.
 
 ## Agent setup
 
@@ -75,7 +77,7 @@ Two tabs — **Spec** and **Definitions** — each with a **Review queue** above
 | Command | Description |
 | --- | --- |
 | `specloop` | Print usage |
-| `specloop init` | Create `docs/spec.json` at the repo root |
+| `specloop init [FOLDER]` | Create `docs/spec.json` in `FOLDER` (default: the current directory) |
 | `specloop ui [--port N] [--no-open]` | Serve and open the review page (alias: `serve`) |
 | `specloop read [REF]` | Print the outline, or one group/entry in full (shortcut: `specloop REF`) |
 | `specloop todo` | List decided proposals, owner comments, open defects, and needs |

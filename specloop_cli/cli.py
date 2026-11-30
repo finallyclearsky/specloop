@@ -39,7 +39,7 @@ USAGE = """usage: specloop COMMAND ...
 
 Reads and updates docs/spec.json of the repository you are in.
 
-  specloop init                   Create an empty docs/spec.json.
+  specloop init [FOLDER]          Create an empty docs/spec.json in FOLDER (default: the current folder).
   specloop ui [--port N] [--no-open]
                               Open the review page in your browser (alias: serve).
   specloop read [REF]             Print the whole spec as an outline, or one group/entry in full.
@@ -637,8 +637,10 @@ def diff(args):
     print("\n".join(lines) or "No changes.")
 
 
-def init(_):
-    root = top_of(Path.cwd()) or Path.cwd()
+def init(args):
+    if not Path(args.folder).is_dir():
+        sys.exit(f"{args.folder} is not a folder.")
+    root = Path(args.folder).resolve()
     target = root / RELATIVE
     if target.exists():
         sys.exit(f"{target} exists.")
@@ -869,7 +871,9 @@ def parser():
         server.add_argument("--port", type=int)
         server.add_argument("--no-open", action="store_true")
         server.set_defaults(run=serve)
-    commands.add_parser("init").set_defaults(run=init)
+    starter = commands.add_parser("init", help="create an empty docs/spec.json in FOLDER (default: the current folder)")
+    starter.add_argument("folder", nargs="?", default=".")
+    starter.set_defaults(run=init)
     commands.add_parser("prompt", help="print instructions for AGENTS.md / CLAUDE.md").set_defaults(run=prompt)
     return root
 

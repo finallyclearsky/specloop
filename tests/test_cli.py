@@ -90,6 +90,34 @@ class TestSpecCLI(unittest.TestCase):
         again = run_spec("init", cwd=self.root)
         self.assertNotEqual(again.returncode, 0)
 
+    def test_init_in_a_folder_scopes_the_spec_to_it(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        folder = self.root / "packages" / "foo"
+        folder.mkdir(parents=True)
+
+        res = run_spec("init", "packages/foo", cwd=self.root)
+        self.assertEqual(res.returncode, 0)
+        self.assertTrue((folder / "docs" / "spec.json").is_file())
+        self.assertFalse((self.root / "docs" / "spec.json").exists())
+
+        inside = run_spec("propose", "add", "principles", "p1", "--text", "A rule.", "--reason", "Test.", cwd=folder)
+        self.assertEqual(inside.returncode, 0, inside.stderr)
+        self.assertIn("p1", (folder / "docs" / "spec.json").read_text())
+
+        outside = run_spec("read", cwd=self.root)
+        self.assertNotEqual(outside.returncode, 0)
+
+        other = self.root / "packages" / "bar"
+        other.mkdir()
+        here = run_spec("init", cwd=other)
+        self.assertEqual(here.returncode, 0)
+        self.assertTrue((other / "docs" / "spec.json").is_file())
+        self.assertFalse((self.root / "docs" / "spec.json").exists())
+
+        missing = run_spec("init", "packages/none", cwd=self.root)
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertFalse((self.root / "packages" / "none").exists())
+
     def test_definition_proposals_and_link_validation(self):
         run_spec("init", cwd=self.root)
 
